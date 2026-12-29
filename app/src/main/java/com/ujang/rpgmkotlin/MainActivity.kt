@@ -1208,12 +1208,17 @@ class MainActivity : AppCompatActivity() {
                 val files = mutableListOf<DocumentFile>()
                 semuaFile(root, files)
                 val hasil = mutableListOf<String>()
+                val scenarioKey = getScenarioKey(files)
                 val polaInggris = Regex("\\b(the|and|you|your|this|that|what|where|when|have|with|will|don't|can't|please|sorry)\\b", RegexOption.IGNORE_CASE)
                 files.forEachIndexed { index, file ->
                     if (stopFlag) return@forEachIndexed
                     val name = file.name ?: return@forEachIndexed
-                    if (!(name.endsWith(".json", true) || name.endsWith(".js", true) || name.endsWith(".csv", true) || name.endsWith(".txt", true))) return@forEachIndexed
-                    val content = bacaFile(file) ?: return@forEachIndexed
+                    if (!(name.endsWith(".json", true) || name.endsWith(".js", true) || name.endsWith(".csv", true) || name.endsWith(".txt", true) || name.endsWith(".sl", true))) return@forEachIndexed
+                    var content = bacaFile(file) ?: return@forEachIndexed
+                    if (name.endsWith(".sl", true)) {
+                        if (scenarioKey == null) return@forEachIndexed
+                        content = xorNaskah(content, scenarioKey)
+                    }
                     val rel = name
                     content.lines().forEachIndexed { lineIndex, line ->
                         if (polaInggris.containsMatchIn(line) && line.trim().length >= 8) {
@@ -1222,7 +1227,9 @@ class MainActivity : AppCompatActivity() {
                     }
                     setProgress(index + 1, files.size, "Scan: $name")
                 }
-                val report = "=== LAPORAN SCAN TEKS BERPOTENSI INGGRIS ===\\n" + hasil.joinToString("\\n")
+                val report = "=== LAPORAN SCAN TEKS BERPOTENSI INGGRIS ===
+" + hasil.joinToString("
+")
                 simpanLaporan("laporan_scan_android.txt", report)
                 log("=== Scan selesai: ${hasil.size} baris kandidat ===")
                 Toast.makeText(this@MainActivity, "Scan selesai: ${hasil.size} temuan", Toast.LENGTH_LONG).show()
@@ -1297,11 +1304,16 @@ class MainActivity : AppCompatActivity() {
                 val files = mutableListOf<DocumentFile>()
                 semuaFile(root, files)
                 val hasil = mutableListOf<String>()
+                val scenarioKey = getScenarioKey(files)
                 files.forEachIndexed { index, file ->
                     if (stopFlag) return@forEachIndexed
                     val name = file.name ?: return@forEachIndexed
-                    if (!(name.endsWith(".json", true) || name.endsWith(".js", true) || name.endsWith(".csv", true) || name.endsWith(".txt", true) || name.endsWith(".html", true))) return@forEachIndexed
-                    val content = bacaFile(file) ?: return@forEachIndexed
+                    if (!(name.endsWith(".json", true) || name.endsWith(".js", true) || name.endsWith(".csv", true) || name.endsWith(".txt", true) || name.endsWith(".html", true) || name.endsWith(".sl", true))) return@forEachIndexed
+                    var content = bacaFile(file) ?: return@forEachIndexed
+                    if (name.endsWith(".sl", true)) {
+                        if (scenarioKey == null) return@forEachIndexed
+                        content = xorNaskah(content, scenarioKey)
+                    }
                     content.lines().forEachIndexed { lineIndex, line ->
                         if (line.contains(query, ignoreCase = true)) {
                             hasil.add("$name | baris ${lineIndex + 1} | ${line.trim().take(200)}")
@@ -1309,7 +1321,10 @@ class MainActivity : AppCompatActivity() {
                     }
                     setProgress(index + 1, files.size, "Cari: $name")
                 }
-                simpanLaporan("hasil_pencarian.txt", "Kata kunci: $query\\n\\n" + hasil.joinToString("\\n"))
+                simpanLaporan("hasil_pencarian.txt", "Kata kunci: $query
+
+" + hasil.joinToString("
+"))
                 log("Pencarian selesai: ${hasil.size} temuan")
             } finally {
                 isRunning = false
