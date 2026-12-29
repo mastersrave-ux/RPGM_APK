@@ -263,7 +263,7 @@ class MainActivity : AppCompatActivity() {
 
         // Tab 5 — Cari teks
         val cariPage = makePage()
-        description(cariPage, "Cari kata atau kalimat pada file JSON, JS, CSV, TXT, dan HTML. Hasil disimpan ke hasil_pencarian.txt.")
+        description(cariPage, "Cari kata atau kalimat pada file JSON, JS, CSV, TXT, HTML, dan naskah .sl. Hasil disimpan ke hasil_pencarian.txt.")
         action(cariPage, "Mulai Cari Teks") { dialogCariTeks() }
 
 
@@ -1675,6 +1675,7 @@ class MainActivity : AppCompatActivity() {
                     val scenarioKey = getScenarioKey(files)
 
                     files.forEachIndexed { index, file ->
+                        currentCoroutineContext().ensureActive()
                         if (stopFlag) return@forEachIndexed
                         val name = file.name ?: return@forEachIndexed
                         try {
@@ -1693,16 +1694,19 @@ class MainActivity : AppCompatActivity() {
 
                             content.lineSequence().forEachIndexed { lineIndex, line ->
                                 if (line.contains(query, ignoreCase = true)) {
-                                    if (hasil.size < 10000) {
-                                        hasil.add("$name | baris ${lineIndex + 1} | ${line.trim().take(200)}")
+                                    if (hasil.size < 5000) {
+                                        hasil.add("$name | baris ${lineIndex + 1} | ${line.trim().take(160)}")
                                     }
                                 }
                             }
                         } catch (e: Exception) {
                             log("[CARI] Gagal membaca ${name}: ${e.message}")
                         }
-                        withContext(Dispatchers.Main) {
-                            setProgress(index + 1, files.size, "Mencari: $name (${index + 1}/${files.size})")
+                        // Hindari membanjiri main thread dengan ribuan pembaruan progress.
+                        if (index % 20 == 0 || index == files.lastIndex) {
+                            withContext(Dispatchers.Main) {
+                                setProgress(index + 1, files.size, "Mencari: $name (${index + 1}/${files.size})")
+                            }
                         }
                     }
 
