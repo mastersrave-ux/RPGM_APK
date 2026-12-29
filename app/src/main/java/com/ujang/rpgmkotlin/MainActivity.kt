@@ -1155,20 +1155,23 @@ class MainActivity : AppCompatActivity() {
                 semuaFile(root, files)
                 val output = mutableListOf<String>()
                 val literal = Regex("""(["'])(.*?)(?<!\\\\)\\1""")
+                var stringIndex = 0
                 files.filter { it.name?.endsWith(".js", true) == true }.forEach { file ->
-                    val text = bacaFile(file) ?: return@forEach
-                    text.lines().forEachIndexed { index, line ->
+                    val source = bacaFile(file) ?: return@forEach
+                    source.lines().forEachIndexed { lineIndex, line ->
                         val trimmed = line.trim()
                         if (trimmed.startsWith("//") || trimmed.startsWith("/*") || trimmed.startsWith("*")) return@forEachIndexed
                         literal.findAll(line).forEach { match ->
+                            val index = stringIndex++
                             val value = match.groupValues[2].trim()
-                            if (value.contains(' ') && value.length >= 4) {
-                                output.add("### ${file.name} | baris ${index + 1}\\nASLI: $value\\nARTI: ")
+                            if (value.contains(' ') && value.length >= 4 &&
+                                value !in setOf("use strict", "true", "false", "undefined", "function")) {
+                                output.add("TX_${index.toString().padStart(4, '0')} ||| $value")
                             }
                         }
                     }
                 }
-                simpanLaporan("teks_plugin.txt", output.joinToString("\\n"))
+                simpanLaporan("teks_plugin.txt", output.joinToString("\n"))
                 log("Ekstraksi Plugin JS selesai: ${output.size} teks ditemukan")
             } finally {
                 isRunning = false
@@ -1219,6 +1222,202 @@ class MainActivity : AppCompatActivity() {
             } finally {
                 isRunning = false
             }
+        }
+    }
+
+
+    private fun tulisTeksRoot(name: String, content: String) {
+        val root = getProjectRoot() ?: return
+        val file = root.findFile(name) ?: root.createFile("text/plain", name)
+        file?.let { contentResolver.openOutputStream(it.uri, "wt")?.use { out -> out.write(content.toByteArray(Charsets.UTF_8)) } }
+    }
+
+    private fun mulaiResetManual() {
+        val content = readTextFile("manual.txt")
+        if (content == null) { log("[!] manual.txt tidak ditemukan"); return }
+        tulisTeksRoot("manual_backup.txt", content)
+        tulisTeksRoot("manual.txt", content.lines().joinToString("\n") { if (it.startsWith("ARTI:")) "ARTI: " else it })
+        log("[MANUAL] Semua ARTI dikosongkan. Backup: manual_backup.txt")
+    }
+
+    private fun mulaiSamakanManual() {
+        val content = readTextFile("manual.txt")
+        if (content == null) { log("[!] manual.txt tidak ditemukan"); return }
+        var asli = ""
+        var count = 0
+        val updated = content.lines().map { line ->
+            when {
+                line.startsWith("ASLI:") -> { asli = line.removePrefix("ASLI:").trim(); line }
+                line.startsWith("ARTI:") && line.removePrefix("ARTI:").isBlank() && asli.isNotBlank() -> { count++; "ARTI: $asli" }
+                else -> line
+            }
+        }.joinToString("\n")
+        tulisTeksRoot("manual.txt", updated)
+        log("[MANUAL] $count baris kosong disamakan dengan ASLI.")
+    }
+
+    private fun mulaiIsiManual() {
+        if (isRunning || projectUri == null) return
+        isRunning = true
+        scope.launch {
+            try {
+                val content = readTextFile("manual.txt")
+                if (content.isNullOrBlank()) { log("[!] manual.txt kosong/tidak ditemukan"); return@launch }
+                if (apiKeys.isEmpty()) loadKeysAndKamus()
+                if (apiKeys.isEmpty()) { log("[!] api_keys.txt belum ada atau kosong"); return@launch }
+                val lines = content.lines().toMutableList()
+                val pending = mutableListOf<Pair<Int, String>>()
+                var asli = ""
+                lines.forEachIndexed { index, line ->
+                    when {
+                        line.startsWith("ASLI:") -> asli = line.removePrefix("ASLI:").trim()
+                        line.startsWith("ARTI:") && line.removePrefix("ARTI:").isBlank() && asli.isNotBlank() -> pending.add(index to asli)
+                    }
+                }
+                if (pending.isEmpty()) { log("[MANUAL] Tidak ada kolom ARTI kosong."); return@launch }
+                val backup = "manual_backup_${System.currentTimeMillis()}.txt"
+                tulisTeksRoot(backup, content)
+                log("[MANUAL] Backup dibuat: $backup | antrean ${pending.size} teks")
+                pending.chunked(8).forEachIndexed { batchIndex, batch ->
+                    if (stopFlag) return@forEachIndexed
+                    val translated = translateBatch(batch.map { it.second to null })
+                    batch.zip(translated).forEach { (entry, result) -> if (result.isNotBlank()) lines[entry.first] = "ARTI: $result" }
+                    tulisTeksRoot("manual.txt", lines.joinToString("\n"))
+                    setProgress(min((batchIndex + 1) * 8, pending.size), pending.size, "manual.txt")
+                }
+                log("[MANUAL] Pengisian selesai.")
+            } catch (e: Exception) { log("[MANUAL ERROR] ${e.message}") }
+            finally { isRunning = false }
+        }
+    }
+
+    private fun mulaiTerjemahPluginJs() {
+        if (isRunning || projectUri == null) return
+        isRunning = true
+        scope.launch {
+            try {
+                if (apiKeys.isEmpty()) loadKeysAndKamus()
+                if (apiKeys.isEmpty()) { log("[!] api_keys.txt belum ada atau kosong"); return@launch }
+                val source = readTextFile("teks_plugin.txt")
+                if (source.isNullOrBlank()) { log("[!] teks_plugin.txt tidak ditemukan"); return@launch }
+                val entries = source.lines().mapNotNull { line ->
+                    val p = line.split(" ||| ", limit = 2)
+                    if (p.size == 2 && p[0].startsWith("TX_")) p[0] to p[1] else null
+                }
+                val output = entries.toMutableList()
+                entries.chunked(10).forEachIndexed { index, batch ->
+                    if (stopFlag) return@forEachIndexed
+                    val results = translateBatch(batch.map { it.second to null })
+                    batch.forEachIndexed { i, pair ->
+                        val at = output.indexOfFirst { it.first == pair.first }
+                        if (at >= 0 && results[i].isNotBlank()) output[at] = pair.first to results[i]
+                    }
+                    tulisTeksRoot("teks_plugin.txt", output.joinToString("\n") { "${it.first} ||| ${it.second}" })
+                    setProgress(min((index + 1) * 10, entries.size), entries.size, "Plugin JS")
+                }
+                log("[JS] Terjemahan teks_plugin.txt selesai.")
+            } catch (e: Exception) { log("[JS ERROR] ${e.message}") }
+            finally { isRunning = false }
+        }
+    }
+
+    private fun mulaiImporPluginJs() {
+        if (isRunning || projectUri == null) return
+        isRunning = true
+        scope.launch {
+            try {
+                val root = getProjectRoot() ?: return@launch
+                val all = mutableListOf<DocumentFile>()
+                semuaFile(root, all)
+                val plugin = all.firstOrNull { it.name == "CNTL_TranslationOverride.js" }
+                if (plugin == null) { log("[!] CNTL_TranslationOverride.js tidak ditemukan"); return@launch }
+                val txt = readTextFile("teks_plugin.txt")
+                if (txt.isNullOrBlank()) { log("[!] teks_plugin.txt kosong/tidak ditemukan"); return@launch }
+                val map = txt.lines().mapNotNull {
+                    val p = it.split(" ||| ", limit = 2)
+                    if (p.size == 2 && p[0].startsWith("TX_")) p[0] to p[1] else null
+                }.toMap()
+                if (map.isEmpty()) { log("[!] Format teks_plugin.txt tidak sesuai. Ekstrak ulang."); return@launch }
+                val original = bacaFile(plugin) ?: return@launch
+                val backup = plugin.parentFile?.findFile(plugin.name + ".bak") ?: plugin.parentFile?.createFile("text/plain", plugin.name + ".bak")
+                if (backup != null && bacaFile(backup) == null) contentResolver.openOutputStream(backup.uri)?.use { it.write(original.toByteArray(Charsets.UTF_8)) }
+                val regex = Regex("""(["'])(.*?)(?<!\\\\)\\1""")
+                var index = 0
+                val updated = regex.replace(original) { m ->
+                    val key = "TX_${index.toString().padStart(4, '0')}"
+                    index++
+                    val value = map[key]
+                    if (value == null) m.value else {
+                        val q = m.groupValues[1]
+                        q + value.replace("\\", "\\\\").replace(q, "\\$q") + q
+                    }
+                }
+                contentResolver.openOutputStream(plugin.uri, "wt")?.use { it.write(updated.toByteArray(Charsets.UTF_8)) }
+                log("[JS] Impor selesai. Backup: ${plugin.name}.bak")
+            } catch (e: Exception) { log("[JS ERROR] ${e.message}") }
+            finally { isRunning = false }
+        }
+    }
+
+    private fun parseCsv(text: String): List<List<String>> {
+        val rows = mutableListOf<List<String>>()
+        var row = mutableListOf<String>()
+        val field = StringBuilder()
+        var quoted = false
+        var i = 0
+        while (i < text.length) {
+            val ch = text[i]
+            when {
+                ch == '"' && quoted && i + 1 < text.length && text[i + 1] == '"' -> { field.append('"'); i++ }
+                ch == '"' -> quoted = !quoted
+                ch == ',' && !quoted -> { row.add(field.toString()); field.setLength(0) }
+                (ch == '\n' || ch == '\r') && !quoted -> {
+                    if (ch == '\r' && i + 1 < text.length && text[i + 1] == '\n') i++
+                    row.add(field.toString()); field.setLength(0); rows.add(row); row = mutableListOf()
+                }
+                else -> field.append(ch)
+            }
+            i++
+        }
+        if (field.isNotEmpty() || row.isNotEmpty()) { row.add(field.toString()); rows.add(row) }
+        return rows
+    }
+
+    private fun encodeCsv(rows: List<List<String>>): String = rows.joinToString("\r\n") { row ->
+        row.joinToString(",") { v ->
+            if (v.contains(',') || v.contains('"') || v.contains('\n') || v.contains('\r')) "\"" + v.replace("\"", "\"\"") + "\"" else v
+        }
+    } + "\r\n"
+
+    private fun mulaiTranslateCsv() {
+        if (isRunning || projectUri == null) return
+        isRunning = true
+        scope.launch {
+            try {
+                if (apiKeys.isEmpty()) loadKeysAndKamus()
+                if (apiKeys.isEmpty()) { log("[CSV] api_keys.txt belum ada atau kosong"); return@launch }
+                val root = getProjectRoot() ?: return@launch
+                val file = root.findFile("game_messages.csv")
+                if (file == null) { log("[CSV] game_messages.csv tidak ditemukan di folder utama"); return@launch }
+                val rows = parseCsv(bacaFile(file) ?: return@launch).map { it.toMutableList() }.toMutableList()
+                if (rows.isEmpty()) { log("[CSV] File kosong"); return@launch }
+                val col = rows[0].indexOf("en")
+                if (col < 0) { log("[CSV] Kolom 'en' tidak ditemukan"); return@launch }
+                val texts = rows.drop(1).mapNotNull { it.getOrNull(col) }.filter { it.isNotBlank() && POLA_KODE_RPGM.replace(it, "").isNotBlank() }.distinct()
+                val cache = mutableMapOf<String, String>()
+                texts.chunked(25).forEachIndexed { index, batch ->
+                    if (stopFlag) return@forEachIndexed
+                    val translated = translateBatch(batch.map { it to 62 })
+                    batch.zip(translated).forEach { (a, b) -> if (b.isNotBlank()) cache[a] = b }
+                    setProgress(min((index + 1) * 25, texts.size), texts.size, "CSV")
+                }
+                rows.drop(1).forEach { r -> if (r.size > col) cache[r[col]]?.let { r[col] = it } }
+                val folder = root.findFile("hasil_csv") ?: root.createDirectory("hasil_csv")
+                val out = folder?.findFile("game_messages.csv") ?: folder?.createFile("text/csv", "game_messages.csv")
+                if (out != null) contentResolver.openOutputStream(out.uri, "wt")?.use { it.write(encodeCsv(rows).toByteArray(Charsets.UTF_8)) }
+                log("[CSV] Selesai. ${cache.size} teks diterjemahkan ke hasil_csv/game_messages.csv")
+            } catch (e: Exception) { log("[CSV ERROR] ${e.message}") }
+            finally { isRunning = false }
         }
     }
 
