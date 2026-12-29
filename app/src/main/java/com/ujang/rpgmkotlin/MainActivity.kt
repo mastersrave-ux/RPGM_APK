@@ -1513,13 +1513,13 @@ class MainActivity : AppCompatActivity() {
                         setProgress(processed, totalTargets, "Scan JSON: $name")
                     }
 
+                    if (scenarioFiles.isNotEmpty() && scenarioKey == null) {
+                        log("[SCAN] TS_Decode tidak ditemukan; ${scenarioFiles.size} naskah .sl dilewati.")
+                    }
                     scenarioFiles.forEach { file ->
                         if (stopFlag) return@forEach
                         val name = file.name ?: return@forEach
-                        if (scenarioKey == null) {
-                            log("[SCAN] TS_Decode tidak ditemukan; naskah .sl dilewati.")
-                            return@forEach
-                        }
+                        if (scenarioKey == null) return@forEach
                         if (file.length() > 4_000_000L) {
                             log("[SCAN] Lewati $name (lebih dari 4 MB)")
                             return@forEach
@@ -1559,7 +1559,7 @@ class MainActivity : AppCompatActivity() {
                     }
 
                     val status = if (stopFlag) "Dihentikan pengguna" else "Selesai"
-                    val report = "=== LAPORAN SCAN TEKS BERPOTENSI INGGRIS ===\\nStatus: $status\\nJumlah file diperiksa: $processed / $totalTargets\\nJumlah kandidat: ${hasil.size}\\n\\n" + hasil.joinToString("\\n")
+                    val report = "=== LAPORAN SCAN TEKS BERPOTENSI INGGRIS ===\nStatus: $status\nJumlah file diperiksa: $processed / $totalTargets\nJumlah kandidat: ${hasil.size}\n\n" + hasil.joinToString("\n")
                     simpanLaporan("laporan_scan_android.txt", report)
                     log("[SCAN] $status. ${hasil.size} baris kandidat.")
                     withContext(Dispatchers.Main) {
