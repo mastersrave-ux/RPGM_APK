@@ -148,7 +148,7 @@ class MainActivity : AppCompatActivity() {
             tabMode = TabLayout.MODE_SCROLLABLE
             setBackgroundColor(0xFFE8EAF6.toInt())
         }
-        listOf("Translate JSON", "Pengisi manual.txt", "Scan & Plugin JS", "Teks Tersisa", "Translate CSV", "Cari Teks").forEach {
+        listOf("1. Translate JSON", "2. Pengisi manual.txt", "3. Scan & Plugin JS", "4. Teks Tersisa", "5. Translate CSV", "6. Cari Teks").forEach {
             tabs.addTab(tabs.newTab().setText(it))
         }
         root.addView(tabs)
@@ -214,7 +214,7 @@ class MainActivity : AppCompatActivity() {
 
         // Tab 2 — manual.txt
         val manualPage = makePage()
-        description(manualPage, "Kelola terjemahan manual. File manual.txt dibaca dari folder utama proyek. Pengisian otomatis dan penyamaan baris gagal akan ditambahkan pada tahap porting modul manual.")
+        description(manualPage, "Isi ARTI kosong otomatis dengan mesin terjemahan, samakan baris gagal dengan ASLI, reset dengan backup, dan pasang hasil ke folder hasil/.")
         action(manualPage, "Pasang Isi manual.txt") { mulaiPasangManual() }
         action(manualPage, "Buka petunjuk format manual.txt") {
             AlertDialog.Builder(this).setTitle("Format manual.txt")
@@ -224,7 +224,7 @@ class MainActivity : AppCompatActivity() {
 
         // Tab 3 — Plugin JS
         val jsPage = makePage()
-        description(jsPage, "Pindai teks Inggris dan ekstrak string dari plugin JavaScript. Hasil ekstraksi disimpan sebagai teks_plugin.txt. Impor kembali dengan backup otomatis akan dilengkapi pada tahap berikutnya.")
+        description(jsPage, "Scan teks, ekstrak string plugin CNTL_TranslationOverride.js, terjemahkan dengan Gemini, lalu impor kembali. Backup .bak dibuat sebelum file plugin diubah.")
         action(jsPage, "Scan Sisa Inggris") { mulaiScanSisa() }
         action(jsPage, "Ekstrak Plugin JS → teks_plugin.txt") { mulaiEkstrakPluginJs() }
 
