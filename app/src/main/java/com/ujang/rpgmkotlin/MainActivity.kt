@@ -1484,7 +1484,7 @@ class MainActivity : AppCompatActivity() {
                                 val missions = polaMisiAndroid.findAll(value).toList()
                                 if (missions.isNotEmpty()) {
                                     missions.forEach { match ->
-                                        val text = Regex("""\\\\(.)""").replace(match.groupValues[3]) { it.groupValues[1] }
+                                        val text = Regex("""\\(.)""").replace(match.groupValues[3]) { it.groupValues[1] }
                                         cek(text, source, "$path (misi)")
                                     }
                                 } else if (" " in value && !Regex("""\\$|this\\.|\\);|\\.png|\\.ogg""").containsMatchIn(value)) {
@@ -1505,7 +1505,7 @@ class MainActivity : AppCompatActivity() {
                         }
                         val content = bacaFile(file) ?: return@forEach
                         try {
-                            scanJson(JsonParser.parseString(content.removePrefix("\\uFEFF")), "", name)
+                            scanJson(JsonParser.parseString(content.removePrefix("\uFEFF")), "", name)
                         } catch (e: Exception) {
                             log("[SCAN] JSON tidak valid/tidak terbaca: $name")
                         }
@@ -1535,7 +1535,7 @@ class MainActivity : AppCompatActivity() {
                         setProgress(processed, totalTargets, "Scan naskah: $name")
                     }
 
-                    val literal = Regex("""(["'])(.*?)(?<!\\\\)\\1""")
+                    val literal = Regex("""(["'])(.*?)(?<!\\)\1""")
                     pluginFiles.forEach { file ->
                         if (stopFlag) return@forEach
                         val name = file.name ?: return@forEach
