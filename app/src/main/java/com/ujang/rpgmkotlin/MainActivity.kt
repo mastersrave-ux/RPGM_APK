@@ -2766,8 +2766,11 @@ class MainActivity : AppCompatActivity() {
                     batch.zip(translated).forEach { (original, result) ->
                         if (result.isNotBlank() && result != original) cache[original] = result
                     }
-                    withContext(Dispatchers.IO) {
+                    val cacheSaved = withContext(Dispatchers.IO) {
                         tulisTeksRoot("cache_csv_android.json", gson.toJson(cache))
+                    }
+                    if (!cacheSaved) {
+                        throw IllegalStateException("Cache CSV gagal disimpan/diverifikasi. Proses dihentikan agar terjemahan batch ini tidak dianggap aman untuk dilanjutkan.")
                     }
                     completedBatches = index + 1
                     setProgress(min(completedBatches * 25, texts.size), texts.size, "CSV")
