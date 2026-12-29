@@ -1453,12 +1453,18 @@ class MainActivity : AppCompatActivity() {
                         contentResolver.openOutputStream(reportFile.uri, "wt")?.use {
                             it.write(laporan.toByteArray(Charsets.UTF_8))
                         } ?: throw IllegalStateException("Tidak dapat menyimpan laporan pencarian")
+                        val savedReport = contentResolver.openInputStream(reportFile.uri)?.use {
+                            it.readBytes().toString(Charsets.UTF_8)
+                        }
+                        if (savedReport != laporan) {
+                            throw IllegalStateException("Verifikasi hasil_pencarian.txt gagal; laporan belum tersimpan utuh")
+                        }
                     } else {
                         throw IllegalStateException("Gagal membuat hasil_pencarian.txt")
                     }
                     hasil.size
                 }
-                log("[CARI] Selesai. $jumlah temuan. Laporan: hasil_pencarian.txt")
+                log("[CARI] Selesai. $jumlah temuan. hasil_pencarian.txt berhasil disimpan dan diverifikasi.")
                 statusText.text = "Pencarian selesai • $jumlah temuan"
                 Toast.makeText(this@MainActivity, "Pencarian selesai: $jumlah temuan temuan", Toast.LENGTH_LONG).show()
             } catch (e: Exception) {
