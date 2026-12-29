@@ -1585,6 +1585,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun getScenarioKey(files: List<DocumentFile>): Int? {
         val config = files.firstOrNull { it.name == "plugins.js" } ?: return null
+        if (config.length() > 4_000_000L) {
+            log("[NASKAH] plugins.js lebih dari 4 MB; pembacaan kunci dilewati untuk menjaga memori.")
+            return null
+        }
         val source = bacaFile(config) ?: return null
         val line = source.lineSequence().firstOrNull { it.contains("\"name\":\"TS_Decode\"") } ?: return null
         if (!line.contains("\"Decode\":\"true\"")) return 0
