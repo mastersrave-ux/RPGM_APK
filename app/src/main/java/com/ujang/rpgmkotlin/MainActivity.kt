@@ -677,6 +677,9 @@ class MainActivity : AppCompatActivity() {
                     break
                 }
             }
+            // Reset rotasi agar pemanggilan batch berikutnya mencoba semua key/model lagi.
+            keyIndex = 0
+            modelIndex = 0
             log("[API] Semua key/model yang tersedia sudah dicoba.")
             null
         }
