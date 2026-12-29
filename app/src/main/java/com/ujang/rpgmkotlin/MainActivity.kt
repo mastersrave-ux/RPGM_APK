@@ -1709,7 +1709,7 @@ class MainActivity : AppCompatActivity() {
         if (isRunning || projectUri == null) return
         isRunning = true
         stopFlag = false
-        scope.launch {
+        scope.launch(Dispatchers.IO) {
             try {
                 if (apiKeys.isEmpty()) loadKeysAndKamus()
                 if (apiKeys.isEmpty()) { log("[!] api_keys.txt belum ada atau kosong"); return@launch }
