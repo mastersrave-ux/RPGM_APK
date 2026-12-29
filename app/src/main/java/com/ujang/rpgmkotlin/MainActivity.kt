@@ -2221,11 +2221,14 @@ class MainActivity : AppCompatActivity() {
                     val replacements = replacementDir.listFiles().filter { file ->
                         file.isFile && (file.name ?: "").lowercase().let { name -> extensions.any { name.endsWith(it) } }
                     }.sortedBy { it.name ?: "" }
-                    if (originals.isEmpty() || replacements.isEmpty()) {
-                        throw IllegalStateException("Isi fonts_game/ dengan font asli dan font_baru/ dengan minimal satu font pengganti.")
+                    if (originals.isEmpty()) {
+                        throw IllegalStateException("Tidak ada font asli di fonts_game/. Letakkan font game (.ttf, .otf, .woff, atau .woff2) terlebih dahulu.")
+                    }
+                    if (replacements.size != 1) {
+                        throw IllegalStateException("Folder font_baru/ harus berisi tepat satu file font pengganti. Saat ini ditemukan: ${replacements.size}. File asli belum diubah.")
                     }
 
-                    val replacement = replacements.first()
+                    val replacement = replacements.single()
                     val replacementBytes = contentResolver.openInputStream(replacement.uri)?.use { it.readBytes() }
                         ?: throw IllegalStateException("File font pengganti tidak dapat dibaca.")
                     if (replacementBytes.isEmpty()) throw IllegalStateException("File font pengganti kosong.")
