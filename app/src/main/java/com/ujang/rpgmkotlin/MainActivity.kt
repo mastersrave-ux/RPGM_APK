@@ -375,6 +375,11 @@ class MainActivity : AppCompatActivity() {
     private fun log(msg: String) {
         runOnUiThread {
             logBox.append("${msg}\n")
+            val lines = logBox.text?.toString()?.lines().orEmpty()
+            if (lines.size > 500) {
+                logBox.setText(lines.takeLast(500).joinToString("\n"))
+                logBox.append("\n")
+            }
             logBox.post {
                 (logBox.parent as? ScrollView)?.fullScroll(android.view.View.FOCUS_DOWN)
             }
