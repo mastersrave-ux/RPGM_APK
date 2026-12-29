@@ -1797,9 +1797,13 @@ class MainActivity : AppCompatActivity() {
                         ?: target.createDirectory(name)
                     if (sub != null) translateScenarioTree(file, sub, key, cache, depth + 1, processed)
                 } else if (file.isFile && name.endsWith(".sl", true)) {
+                    if (file.length() > 16L * 1024L * 1024L) {
+                        log("[NASKAH] Lewati $name: ukuran melebihi 16 MB.")
+                        continue
+                    }
                     val bytes = contentResolver.openInputStream(file.uri)?.use { it.readBytes() }
                     if (bytes == null || bytes.size > 16 * 1024 * 1024) {
-                        log("[NASKAH] Lewati $name: file tidak terbaca atau melebihi 16 MB.")
+                        log("[NASKAH] Lewati $name: file tidak terbaca atau ukuran aktual melebihi 16 MB.")
                         continue
                     }
                     val decoded = xorNaskah(bytes.toString(Charsets.UTF_8), key)
@@ -1816,7 +1820,22 @@ class MainActivity : AppCompatActivity() {
                         processed[0]++
                         log("[NASKAH] $name selesai dan diverifikasi.")
                     } else {
-                        log("[NASKAH] Gagal verifikasi hasil $name; periksa backup scenario_ori.")
+                        // Pulihkan file target dari byte backup sumber bila pemasangan parsial/gagal.
+                        val restoredWrite = dest?.let {
+                            contentResolver.openOutputStream(it.uri, "wt")?.use { out ->
+                                out.write(bytes)
+                                out.flush()
+                                true
+                            }
+                        } ?: false
+                        val restoredBytes = if (restoredWrite && dest != null) {
+                            contentResolver.openInputStream(dest.uri)?.use { it.readBytes() }
+                        } else null
+                        if (restoredBytes != null && restoredBytes.contentEquals(bytes)) {
+                            log("[NASKAH] Verifikasi hasil $name gagal; file asli berhasil dipulihkan dari scenario_ori.")
+                        } else {
+                            log("[NASKAH] KRITIS: hasil dan pemulihan $name gagal. Pulihkan manual dari scenario_ori.")
+                        }
                     }
                 }
             } catch (e: Exception) {
