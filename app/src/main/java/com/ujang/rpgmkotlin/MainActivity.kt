@@ -1374,19 +1374,19 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun bacaFile(file: DocumentFile): String? {
+    private fun bacaFile(file: DocumentFile, logErrors: Boolean = true): String? {
         return try {
             if (file.length() > 32L * 1024L * 1024L) {
-                log("[!] ${file.name} terlalu besar untuk dibaca (maksimal 32 MB).")
+                if (logErrors) log("[!] ${file.name} terlalu besar untuk dibaca (maksimal 32 MB).")
                 return null
             }
             val bytes = contentResolver.openInputStream(file.uri)?.use { it.readBytes() } ?: return null
             if (bytes.size > 32 * 1024 * 1024) {
-                log("[!] ${file.name} melebihi batas 32 MB.")
+                if (logErrors) log("[!] ${file.name} melebihi batas 32 MB.")
                 null
             } else String(bytes, Charsets.UTF_8)
         } catch (e: Exception) {
-            log("[!] Gagal membaca ${file.name}: ${e.message}")
+            if (logErrors) log("[!] Gagal membaca ${file.name}: ${e.message}")
             null
         }
     }
@@ -1688,7 +1688,11 @@ class MainActivity : AppCompatActivity() {
                                 if (contohLewati.size < 5) contohLewati.add("$name (>4 MB)")
                                 return@forEachIndexed
                             }
-                            val raw = bacaFile(file) ?: return@forEachIndexed
+                            val raw = bacaFile(file, logErrors = false) ?: run {
+                                jumlahError++
+                                if (contohError.size < 5) contohError.add("$name: tidak dapat dibaca")
+                                return@forEachIndexed
+                            }
                             val content = if (name.endsWith(".sl", true)) {
                                 if (scenarioKey == null) {
                                     jumlahLewati++
