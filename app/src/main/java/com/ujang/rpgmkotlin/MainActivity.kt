@@ -2097,18 +2097,32 @@ class MainActivity : AppCompatActivity() {
         while (i < text.length) {
             val ch = text[i]
             when {
-                ch == '"' && quoted && i + 1 < text.length && text[i + 1] == '"' -> { field.append('"'); i++ }
-                ch == '"' -> quoted = !quoted
-                ch == ',' && !quoted -> { row.add(field.toString()); field.setLength(0) }
+                ch == '"' && quoted && i + 1 < text.length && text[i + 1] == '"' -> {
+                    field.append('"')
+                    i++
+                }
+                ch == '"' && quoted -> quoted = false
+                ch == '"' && field.isEmpty() -> quoted = true
+                ch == ',' && !quoted -> {
+                    row.add(field.toString())
+                    field.setLength(0)
+                }
                 (ch == '\n' || ch == '\r') && !quoted -> {
                     if (ch == '\r' && i + 1 < text.length && text[i + 1] == '\n') i++
-                    row.add(field.toString()); field.setLength(0); rows.add(row); row = mutableListOf()
+                    row.add(field.toString())
+                    field.setLength(0)
+                    rows.add(row)
+                    row = mutableListOf()
                 }
                 else -> field.append(ch)
             }
             i++
         }
-        if (field.isNotEmpty() || row.isNotEmpty()) { row.add(field.toString()); rows.add(row) }
+        if (quoted) throw IllegalArgumentException("CSV memiliki tanda kutip yang tidak berpasangan.")
+        if (field.isNotEmpty() || row.isNotEmpty()) {
+            row.add(field.toString())
+            rows.add(row)
+        }
         return rows
     }
 
@@ -2351,6 +2365,9 @@ class MainActivity : AppCompatActivity() {
                     val file = root.findFile("game_messages.csv")
                         ?: throw IllegalStateException("game_messages.csv tidak ditemukan di folder utama.")
                     val csvText = bacaFile(file) ?: throw IllegalStateException("game_messages.csv tidak dapat dibaca.")
+                    if (csvText.length > 32 * 1024 * 1024) {
+                        throw IllegalStateException("game_messages.csv terlalu besar (maksimal 32 MB) untuk diproses aman di ponsel.")
+                    }
                     val rows = parseCsv(csvText.removePrefix("\uFEFF")).map { it.toMutableList() }.toMutableList()
                     if (rows.isEmpty()) throw IllegalStateException("File CSV kosong.")
                     val col = rows[0].indexOfFirst {
