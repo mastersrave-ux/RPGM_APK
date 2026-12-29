@@ -192,6 +192,21 @@ class MainActivity : AppCompatActivity() {
         // Tab 1 — JSON
         val jsonPage = makePage()
         description(jsonPage, "Terjemahkan database RPG Maker MV/MZ. Kode kontrol RPG Maker dilindungi, dialog dirapikan sesuai ukuran layar, hasil disimpan ke folder hasil/.")
+        jsonPage.addView(TextView(this).apply { text = "Ukuran Kotak Dialog"; textSize = 13f; setTextColor(0xFF1A237E.toInt()) })
+        val ratio = Spinner(this)
+        val ratioOptions = listOf("Portrait (9:16)", "Standar (4:3)", "Widescreen (16:9)")
+        ratio.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, ratioOptions)
+        ratio.setSelection(2)
+        ratio.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: android.view.View?, position: Int, id: Long) {
+                val values = listOf(32 to 42, 38 to 50, 62 to 76)[position]
+                lebarWajah = values.first
+                lebarPolos = values.second
+                log("[RASIO] ${ratioOptions[position]} (Wajah: ${lebarWajah}, Polos: ${lebarPolos})")
+            }
+        }
+        jsonPage.addView(ratio)
         action(jsonPage, "Mulai Translate JSON") { mulaiTranslate() }
         action(jsonPage, "Rapikan Baris di Folder hasil") { mulaiRapikan() }
         action(jsonPage, "Pasang manual.txt ke hasil") { mulaiPasangManual() }
@@ -254,6 +269,15 @@ class MainActivity : AppCompatActivity() {
             progress = 0
         }
         root.addView(progressBar)
+        root.addView(Button(this).apply {
+            text = "Hentikan Aman"
+            isAllCaps = false
+            setTextColor(0xFFB71C1C.toInt())
+            setOnClickListener {
+                if (isRunning) { stopFlag = true; log("[INFO] Berhenti setelah batch aktif selesai...") }
+                else log("[INFO] Tidak ada proses berjalan.")
+            }
+        })
 
         statusText = TextView(this).apply {
             text = "Siap • Pilih Folder Utama Game"
@@ -1449,6 +1473,58 @@ class MainActivity : AppCompatActivity() {
             if (v.contains(',') || v.contains('"') || v.contains('\n') || v.contains('\r')) "\"" + v.replace("\"", "\"\"") + "\"" else v
         }
     } + "\r\n"
+
+
+    private fun pasangCsvKeGame() {
+        val root = getProjectRoot() ?: return
+        val source = root.findFile("hasil_csv")?.findFile("game_messages.csv")
+        val target = root.findFile("game_messages.csv")
+        if (source == null || target == null) { log("[CSV] Hasil atau file game_messages.csv asli tidak ditemukan."); return }
+        AlertDialog.Builder(this).setTitle("Pasang CSV")
+            .setMessage("Timpa game_messages.csv dengan hasil terjemahan? File asli akan dicadangkan sebagai game_messages.csv.asli.")
+            .setNegativeButton("Batal", null)
+            .setPositiveButton("Pasang") { _, _ ->
+                try {
+                    val backup = root.findFile("game_messages.csv.asli") ?: root.createFile("text/csv", "game_messages.csv.asli")
+                    if (backup != null && bacaFile(backup) == null) {
+                        val bytes = contentResolver.openInputStream(target.uri)?.use { it.readBytes() }
+                        if (bytes != null) contentResolver.openOutputStream(backup.uri)?.use { it.write(bytes) }
+                    }
+                    val bytes = contentResolver.openInputStream(source.uri)?.use { it.readBytes() }
+                    if (bytes != null) contentResolver.openOutputStream(target.uri, "wt")?.use { it.write(bytes) }
+                    log("[CSV] Hasil dipasang. Backup: game_messages.csv.asli")
+                } catch (e: Exception) { log("[CSV ERROR] ${e.message}") }
+            }.show()
+    }
+
+    private fun pulihkanCsvAsli() {
+        try {
+            val root = getProjectRoot() ?: return
+            val backup = root.findFile("game_messages.csv.asli")
+            val target = root.findFile("game_messages.csv")
+            if (backup == null || target == null) { log("[CSV] Backup asli tidak ditemukan."); return }
+            val bytes = contentResolver.openInputStream(backup.uri)?.use { it.readBytes() } ?: return
+            contentResolver.openOutputStream(target.uri, "wt")?.use { it.write(bytes) }
+            log("[CSV] File asli berhasil dipulihkan.")
+        } catch (e: Exception) { log("[CSV ERROR] ${e.message}") }
+    }
+
+    private fun cekCsvKepanjangan() {
+        try {
+            val root = getProjectRoot() ?: return
+            val file = root.findFile("hasil_csv")?.findFile("game_messages.csv")
+            if (file == null) { log("[CSV] Hasil CSV belum tersedia."); return }
+            val rows = parseCsv(bacaFile(file) ?: return)
+            if (rows.isEmpty()) return
+            val col = rows[0].indexOf("en")
+            if (col < 0) { log("[CSV] Kolom en tidak ditemukan."); return }
+            val longRows = rows.drop(1).filter { row -> row.getOrNull(col)?.count { it == '\\n' } ?: 0 >= 4 }
+            simpanLaporan("dialog_kepanjangan.txt", longRows.joinToString("\n\n") { row ->
+                "${row.getOrNull(3).orEmpty()}\n${row.getOrNull(col).orEmpty()}"
+            })
+            log("[CSV] ${longRows.size} teks lebih dari 4 baris. Laporan: dialog_kepanjangan.txt")
+        } catch (e: Exception) { log("[CSV ERROR] ${e.message}") }
+    }
 
     private fun mulaiTranslateCsv() {
         stopFlag = false
