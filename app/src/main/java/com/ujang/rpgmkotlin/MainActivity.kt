@@ -1412,31 +1412,154 @@ class MainActivity : AppCompatActivity() {
                     semuaFile(root, files)
                     val hasil = mutableListOf<String>()
                     val scenarioKey = getScenarioKey(files)
-                    val polaInggris = Regex("\\b(the|and|you|your|this|that|what|where|when|have|with|will|don't|can't|please|sorry)\\b", RegexOption.IGNORE_CASE)
-                    files.forEachIndexed { index, file ->
-                        if (stopFlag) return@forEachIndexed
-                        val name = file.name ?: return@forEachIndexed
-                        if (!(name.endsWith(".json", true) || name.endsWith(".js", true) || name.endsWith(".csv", true) || name.endsWith(".txt", true) || name.endsWith(".sl", true))) return@forEachIndexed
-                        if (file.length() > 4_000_000L) {
-                            log("[SCAN] Lewati $name (lebih dari 4 MB)")
-                            return@forEachIndexed
-                        }
-                        var content = bacaFile(file) ?: return@forEachIndexed
-                        if (name.endsWith(".sl", true)) {
-                            if (scenarioKey == null) return@forEachIndexed
-                            content = xorNaskah(content, scenarioKey)
-                        }
-                        content.lineSequence().forEachIndexed { lineIndex, line ->
-                            if (polaInggris.containsMatchIn(line) && line.trim().length >= 8 && hasil.size < 20000) {
-                                hasil.add("$name | baris ${lineIndex + 1} | ${line.trim().take(180)}")
+                    val polaInggris = Regex(
+                        "\\b(the|you|your|and|is|are|was|what|where|why|how|he|she|his|her|it's|i'm|my|we|they|not|don't|can't|of|this|that|here|there|with|have|has|will|let's|good|please|thank|thanks|open|night|morning)\\b",
+                        RegexOption.IGNORE_CASE
+                    )
+                    val dataFiles = files.filter {
+                        it.name?.endsWith(".json", true) == true &&
+                            it.parentFile?.name.equals("data", ignoreCase = true)
+                    }
+                    val scenarioFiles = files.filter { file ->
+                        if (file.name?.endsWith(".sl", true) != true) false
+                        else {
+                            var parent = file.parentFile
+                            var inside = false
+                            while (parent != null) {
+                                if (parent.name.equals("scenario", ignoreCase = true)) {
+                                    inside = true
+                                    break
+                                }
+                                parent = parent.parentFile
                             }
-                        }
-                        if ((index + 1) % 10 == 0 || index == files.lastIndex) {
-                            setProgress(index + 1, files.size, "Scan: $name")
+                            inside
                         }
                     }
+                    val pluginFiles = files.filter {
+                        it.name?.endsWith(".js", true) == true &&
+                            it.parentFile?.name.equals("plugins", ignoreCase = true) &&
+                            it.parentFile?.parentFile?.name.equals("js", ignoreCase = true)
+                    }
+
+                    fun cek(teks: String, sumber: String, lokasi: String) {
+                        val cleaned = POLA_KODE_RPGM.replace(teks, " ")
+                        if (polaInggris.containsMatchIn(cleaned) && hasil.size < 20000) {
+                            hasil.add("$sumber | $lokasi | ${teks.trim().replace(Regex("\\s+"), " ").take(150)}")
+                        }
+                    }
+
+                    fun scanJson(element: JsonElement, path: String, source: String) {
+                        when {
+                            element.isJsonObject -> {
+                                val obj = element.asJsonObject
+                                val audio = obj.has("volume") && obj.has("pitch")
+                                obj.entrySet().forEach { entry ->
+                                    if (!(audio && entry.key == "name")) {
+                                        scanJson(entry.value, if (path.isEmpty()) entry.key else "$path.${entry.key}", source)
+                                    }
+                                }
+                            }
+                            element.isJsonArray -> {
+                                var bantuan = false
+                                element.asJsonArray.forEachIndexed { index, value ->
+                                    val code = if (value.isJsonObject) {
+                                        value.asJsonObject.get("code")?.let {
+                                            try { it.asInt } catch (_: Exception) { null }
+                                        }
+                                    } else null
+                                    if (code == 108) {
+                                        val params = value.asJsonObject.getAsJsonArray("parameters")
+                                        bantuan = params?.get(0)?.let { it.asString == "選択肢ヘルプ" } ?: false
+                                    } else if (code != 408) {
+                                        bantuan = false
+                                    }
+                                    if (code == 108 || code == 111 || code == 402 || (code == 408 && !bantuan)) {
+                                        return@forEachIndexed
+                                    }
+                                    scanJson(value, "$path[$index]", source)
+                                }
+                            }
+                            element.isJsonPrimitive && element.asJsonPrimitive.isString -> {
+                                val value = element.asString
+                                val missions = polaMisiAndroid.findAll(value).toList()
+                                if (missions.isNotEmpty()) {
+                                    missions.forEach { match ->
+                                        val text = Regex("""\\\\(.)""").replace(match.groupValues[3]) { it.groupValues[1] }
+                                        cek(text, source, "$path (misi)")
+                                    }
+                                } else if (" " in value && !Regex("""\\$|this\\.|\\);|\\.png|\\.ogg""").containsMatchIn(value)) {
+                                    cek(value, source, path)
+                                }
+                            }
+                        }
+                    }
+
+                    val totalTargets = dataFiles.size + scenarioFiles.size + pluginFiles.size
+                    var processed = 0
+                    dataFiles.forEach { file ->
+                        if (stopFlag) return@forEach
+                        val name = file.name ?: return@forEach
+                        if (file.length() > 4_000_000L) {
+                            log("[SCAN] Lewati $name (lebih dari 4 MB)")
+                            return@forEach
+                        }
+                        val content = bacaFile(file) ?: return@forEach
+                        try {
+                            scanJson(JsonParser.parseString(content.removePrefix("\\uFEFF")), "", name)
+                        } catch (e: Exception) {
+                            log("[SCAN] JSON tidak valid/tidak terbaca: $name")
+                        }
+                        processed++
+                        setProgress(processed, totalTargets, "Scan JSON: $name")
+                    }
+
+                    scenarioFiles.forEach { file ->
+                        if (stopFlag) return@forEach
+                        val name = file.name ?: return@forEach
+                        if (scenarioKey == null) {
+                            log("[SCAN] TS_Decode tidak ditemukan; naskah .sl dilewati.")
+                            return@forEach
+                        }
+                        if (file.length() > 4_000_000L) {
+                            log("[SCAN] Lewati $name (lebih dari 4 MB)")
+                            return@forEach
+                        }
+                        val raw = bacaFile(file) ?: return@forEach
+                        val decoded = xorNaskah(raw, scenarioKey)
+                        decoded.lineSequence().forEachIndexed { lineIndex, line ->
+                            extractNaskahParts(line).forEach { part ->
+                                cek(part.text, name, "baris ${lineIndex + 1}")
+                            }
+                        }
+                        processed++
+                        setProgress(processed, totalTargets, "Scan naskah: $name")
+                    }
+
+                    val literal = Regex("""(["'])(.*?)(?<!\\\\)\\1""")
+                    pluginFiles.forEach { file ->
+                        if (stopFlag) return@forEach
+                        val name = file.name ?: return@forEach
+                        if (file.length() > 4_000_000L) {
+                            log("[SCAN] Lewati $name (lebih dari 4 MB)")
+                            return@forEach
+                        }
+                        val content = bacaFile(file) ?: return@forEach
+                        content.lineSequence().forEachIndexed { lineIndex, line ->
+                            val trimmed = line.trimStart()
+                            if (trimmed.startsWith("//") || trimmed.startsWith("*") || trimmed.startsWith("/*")) {
+                                return@forEachIndexed
+                            }
+                            literal.findAll(line).forEach { match ->
+                                val value = match.groupValues[2]
+                                if (" " in value.trim()) cek(value, name, "baris ${lineIndex + 1}")
+                            }
+                        }
+                        processed++
+                        setProgress(processed, totalTargets, "Scan plugin: $name")
+                    }
+
                     val status = if (stopFlag) "Dihentikan pengguna" else "Selesai"
-                    val report = "=== LAPORAN SCAN TEKS BERPOTENSI INGGRIS ===\nStatus: $status\nJumlah file: ${files.size}\nJumlah kandidat: ${hasil.size}\n\n" + hasil.joinToString("\n")
+                    val report = "=== LAPORAN SCAN TEKS BERPOTENSI INGGRIS ===\\nStatus: $status\\nJumlah file diperiksa: $processed / $totalTargets\\nJumlah kandidat: ${hasil.size}\\n\\n" + hasil.joinToString("\\n")
                     simpanLaporan("laporan_scan_android.txt", report)
                     log("[SCAN] $status. ${hasil.size} baris kandidat.")
                     withContext(Dispatchers.Main) {
