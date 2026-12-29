@@ -161,6 +161,22 @@ class MainActivity : AppCompatActivity() {
         buttonRow.addView(btnStop)
         root.addView(buttonRow)
 
+        // Fitur tambahan: pemindaian dan pencarian proyek
+        val toolsRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        toolsRow.addView(Button(this).apply {
+            text = "Scan Sisa Inggris"
+            setOnClickListener { mulaiScanSisa() }
+        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        toolsRow.addView(Button(this).apply {
+            text = "Ekstrak Plugin JS"
+            setOnClickListener { mulaiEkstrakPluginJs() }
+        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        toolsRow.addView(Button(this).apply {
+            text = "Cari Teks"
+            setOnClickListener { dialogCariTeks() }
+        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        root.addView(toolsRow)
+
         // Progress
         progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 100
@@ -978,6 +994,153 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
                 log("=== Pasang Manual selesai. Total $totalPasang baris ===")
+            } finally {
+                isRunning = false
+            }
+        }
+    }
+
+
+    // ===================== SCAN, EKSTRAK JS, DAN CARI TEKS =====================
+    private fun semuaFile(folder: DocumentFile, output: MutableList<DocumentFile>) {
+        folder.listFiles()?.forEach { file ->
+            if (file.isDirectory) semuaFile(file, output)
+            else if (file.isFile) output.add(file)
+        }
+    }
+
+    private fun bacaFile(file: DocumentFile): String? {
+        return try {
+            contentResolver.openInputStream(file.uri)?.use {
+                BufferedReader(InputStreamReader(it, Charsets.UTF_8)).readText()
+            }
+        } catch (e: Exception) {
+            log("[!] Gagal membaca ${file.name}: ${e.message}")
+            null
+        }
+    }
+
+    private fun simpanLaporan(nama: String, isi: String) {
+        val root = getProjectRoot() ?: return
+        val file = root.findFile(nama) ?: root.createFile("text/plain", nama)
+        if (file != null) {
+            contentResolver.openOutputStream(file.uri, "wt")?.use {
+                it.write(isi.toByteArray(Charsets.UTF_8))
+            }
+            log("[SIMPAN] ${nama}")
+        }
+    }
+
+    private fun mulaiScanSisa() {
+        if (isRunning || projectUri == null) {
+            Toast.makeText(this, "Pilih folder proyek terlebih dahulu", Toast.LENGTH_SHORT).show()
+            return
+        }
+        isRunning = true
+        scope.launch {
+            try {
+                val root = getProjectRoot() ?: return@launch
+                val files = mutableListOf<DocumentFile>()
+                semuaFile(root, files)
+                val hasil = mutableListOf<String>()
+                val polaInggris = Regex("\\b(the|and|you|your|this|that|what|where|when|have|with|will|don't|can't|please|sorry)\\b", RegexOption.IGNORE_CASE)
+                files.forEachIndexed { index, file ->
+                    if (stopFlag) return@forEachIndexed
+                    val name = file.name ?: return@forEachIndexed
+                    if (!(name.endsWith(".json", true) || name.endsWith(".js", true) || name.endsWith(".csv", true) || name.endsWith(".txt", true))) return@forEachIndexed
+                    val content = bacaFile(file) ?: return@forEachIndexed
+                    val rel = name
+                    content.lines().forEachIndexed { lineIndex, line ->
+                        if (polaInggris.containsMatchIn(line) && line.trim().length >= 8) {
+                            hasil.add("$rel | baris ${lineIndex + 1} | ${line.trim().take(180)}")
+                        }
+                    }
+                    setProgress(index + 1, files.size, "Scan: $name")
+                }
+                val report = "=== LAPORAN SCAN TEKS BERPOTENSI INGGRIS ===\\n" + hasil.joinToString("\\n")
+                simpanLaporan("laporan_scan_android.txt", report)
+                log("=== Scan selesai: ${hasil.size} baris kandidat ===")
+                Toast.makeText(this@MainActivity, "Scan selesai: ${hasil.size} temuan", Toast.LENGTH_LONG).show()
+            } finally {
+                isRunning = false
+            }
+        }
+    }
+
+    private fun mulaiEkstrakPluginJs() {
+        if (isRunning || projectUri == null) {
+            Toast.makeText(this, "Pilih folder proyek terlebih dahulu", Toast.LENGTH_SHORT).show()
+            return
+        }
+        isRunning = true
+        scope.launch {
+            try {
+                val root = getProjectRoot() ?: return@launch
+                val files = mutableListOf<DocumentFile>()
+                semuaFile(root, files)
+                val output = mutableListOf<String>()
+                val literal = Regex("""(["'])(.*?)(?<!\\\\)\\1""")
+                files.filter { it.name?.endsWith(".js", true) == true }.forEach { file ->
+                    val text = bacaFile(file) ?: return@forEach
+                    text.lines().forEachIndexed { index, line ->
+                        val trimmed = line.trim()
+                        if (trimmed.startsWith("//") || trimmed.startsWith("/*") || trimmed.startsWith("*")) return@forEachIndexed
+                        literal.findAll(line).forEach { match ->
+                            val value = match.groupValues[2].trim()
+                            if (value.contains(' ') && value.length >= 4) {
+                                output.add("### ${file.name} | baris ${index + 1}\\nASLI: $value\\nARTI: ")
+                            }
+                        }
+                    }
+                }
+                simpanLaporan("teks_plugin.txt", output.joinToString("\\n"))
+                log("Ekstraksi Plugin JS selesai: ${output.size} teks ditemukan")
+            } finally {
+                isRunning = false
+            }
+        }
+    }
+
+    private fun dialogCariTeks() {
+        if (projectUri == null) {
+            Toast.makeText(this, "Pilih folder proyek terlebih dahulu", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val input = EditText(this).apply { hint = "Masukkan teks yang dicari" }
+        AlertDialog.Builder(this)
+            .setTitle("Cari teks di proyek")
+            .setView(input)
+            .setNegativeButton("Batal", null)
+            .setPositiveButton("Cari") { _, _ ->
+                val query = input.text.toString().trim()
+                if (query.isNotEmpty()) jalankanCariTeks(query)
+            }
+            .show()
+    }
+
+    private fun jalankanCariTeks(query: String) {
+        if (isRunning) return
+        isRunning = true
+        scope.launch {
+            try {
+                val root = getProjectRoot() ?: return@launch
+                val files = mutableListOf<DocumentFile>()
+                semuaFile(root, files)
+                val hasil = mutableListOf<String>()
+                files.forEachIndexed { index, file ->
+                    if (stopFlag) return@forEachIndexed
+                    val name = file.name ?: return@forEachIndexed
+                    if (!(name.endsWith(".json", true) || name.endsWith(".js", true) || name.endsWith(".csv", true) || name.endsWith(".txt", true) || name.endsWith(".html", true))) return@forEachIndexed
+                    val content = bacaFile(file) ?: return@forEachIndexed
+                    content.lines().forEachIndexed { lineIndex, line ->
+                        if (line.contains(query, ignoreCase = true)) {
+                            hasil.add("$name | baris ${lineIndex + 1} | ${line.trim().take(200)}")
+                        }
+                    }
+                    setProgress(index + 1, files.size, "Cari: $name")
+                }
+                simpanLaporan("hasil_pencarian.txt", "Kata kunci: $query\\n\\n" + hasil.joinToString("\\n"))
+                log("Pencarian selesai: ${hasil.size} temuan")
             } finally {
                 isRunning = false
             }
