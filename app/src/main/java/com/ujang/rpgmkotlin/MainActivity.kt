@@ -1605,28 +1605,23 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun verifyTreeMatches(source: DocumentFile, target: DocumentFile, depth: Int = 0): Boolean {
+    // Verifikasi struktur saja: isi scenario aktif boleh sudah diterjemahkan,
+    // sedangkan scenario_ori tetap menyimpan file asli untuk proses ulang.
+    private fun verifyTreeStructure(source: DocumentFile, backup: DocumentFile, depth: Int = 0): Boolean {
         if (depth >= 24) return false
         return try {
             val sourceItems = source.listFiles() ?: return false
             sourceItems.all { item ->
                 val name = item.name ?: return@all false
-                val other = target.findFile(name) ?: return@all false
+                val saved = backup.findFile(name) ?: return@all false
                 when {
-                    item.isDirectory -> other.isDirectory && verifyTreeMatches(item, other, depth + 1)
-                    item.isFile -> {
-                        if (!other.isFile) false
-                        else {
-                            val original = contentResolver.openInputStream(item.uri)?.use { it.readBytes() }
-                            val copy = contentResolver.openInputStream(other.uri)?.use { it.readBytes() }
-                            original != null && copy != null && original.contentEquals(copy)
-                        }
-                    }
+                    item.isDirectory -> saved.isDirectory && verifyTreeStructure(item, saved, depth + 1)
+                    item.isFile -> saved.isFile
                     else -> true
                 }
             }
         } catch (e: Exception) {
-            log("[NASKAH] Verifikasi folder gagal: ${e.message}")
+            log("[NASKAH] Verifikasi struktur backup gagal: ${e.message}")
             false
         }
     }
@@ -1778,8 +1773,8 @@ class MainActivity : AppCompatActivity() {
                             } else {
                                 log("[NASKAH] Backup tidak lengkap/gagal diverifikasi; file .sl tetap aman dan tidak diubah.")
                             }
-                        } else if (verifyTreeMatches(scenario, original)) {
-                            log("[NASKAH] Cadangan scenario_ori/ lengkap dan cocok dengan folder sumber.")
+                        } else if (verifyTreeStructure(scenario, original)) {
+                            log("[NASKAH] Struktur scenario_ori/ lengkap; backup asli digunakan untuk proses ulang.")
                             translateScenarioTree(original, scenario, key, cache)
                         } else {
                             log("[NASKAH] Cadangan scenario_ori/ tidak cocok/tidak lengkap; file .sl tidak diubah. Periksa backup sebelum mencoba lagi.")
