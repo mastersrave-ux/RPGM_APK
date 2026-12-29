@@ -995,6 +995,7 @@ class MainActivity : AppCompatActivity() {
             }
 
             val targets = kumpulkanSemuaTarget(name, data)
+            val gagalManual = mutableListOf<String>()
             if (targets.isEmpty()) {
                 writeJsonToHasil(hasilFolder, name, data)
                 checkpoint?.delete()
@@ -1010,7 +1011,14 @@ class MainActivity : AppCompatActivity() {
                 val end = min(idx + UKURAN_BATCH, targets.size)
                 val batch = targets.subList(idx, end)
                 val translated = translateBatch(batch.map { it.teks to it.lebar })
-                batch.zip(translated).forEach { (target, result) -> target.apply(result) }
+                batch.zip(translated).forEach { (target, result) ->
+                    if (result.trim() == target.teks.trim() &&
+                        target.teks.trim() !in kamus && target.teks.trim() !in namaKarakter &&
+                        Regex("[A-Za-z]").containsMatchIn(POLA_KODE_RPGM.replace(target.teks, ""))) {
+                        gagalManual.add(target.teks)
+                    }
+                    target.apply(result)
+                }
                 konteks.addAll(translated.filter { it.isNotBlank() })
                 while (konteks.size > JUMLAH_KONTEKS) konteks.removeAt(0)
                 idx = end
@@ -1030,6 +1038,7 @@ class MainActivity : AppCompatActivity() {
                 break
             }
             writeJsonToHasil(hasilFolder, name, data)
+            if (gagalManual.isNotEmpty()) catatManualGagal(name, gagalManual)
             ckptFolder.findFile(name)?.delete()
             ckptFolder.findFile("$name.state")?.delete()
             log("[SELESAI] $name")
@@ -1535,6 +1544,20 @@ class MainActivity : AppCompatActivity() {
             } catch (e: Exception) { log("[TEKS SISA ERROR] ${e.message}") }
             finally { isRunning = false }
         }
+    }
+
+
+    private fun catatManualGagal(filename: String, texts: List<String>) {
+        val current = readTextFile("manual.txt").orEmpty()
+        val known = current.lines().filter { it.startsWith("ASLI:") }.map { it.removePrefix("ASLI:").trim() }.toSet()
+        val pending = texts.distinct().filter { it.isNotBlank() && it !in known }
+        if (pending.isEmpty()) return
+        val start = current.lines().count { it.startsWith("### ") } + 1
+        val extra = pending.mapIndexed { index, text ->
+            "### ${start + index} | $filename\nASLI: $text\nARTI: \n"
+        }.joinToString("\n")
+        tulisTeksRoot("manual.txt", current.trimEnd() + if (current.isBlank()) extra else "\n\n" + extra)
+        log("[MANUAL] ${pending.size} teks gagal ditambahkan ke manual.txt")
     }
 
     private fun tulisTeksRoot(name: String, content: String) {
