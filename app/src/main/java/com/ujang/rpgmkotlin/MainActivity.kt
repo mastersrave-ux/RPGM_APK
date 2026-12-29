@@ -1556,17 +1556,35 @@ class MainActivity : AppCompatActivity() {
         return result
     }
 
-    private fun copyTreeSaf(source: DocumentFile, destination: DocumentFile) {
-        source.listFiles()?.forEach { child ->
-            val name = child.name ?: return@forEach
-            if (child.isDirectory) {
-                val folder = destination.findFile(name) ?: destination.createDirectory(name)
-                if (folder != null) copyTreeSaf(child, folder)
-            } else if (destination.findFile(name) == null) {
-                val out = destination.createFile("application/octet-stream", name)
-                val bytes = contentResolver.openInputStream(child.uri)?.use { it.readBytes() }
-                if (out != null && bytes != null) contentResolver.openOutputStream(out.uri)?.use { it.write(bytes) }
+    private fun copyTreeSaf(source: DocumentFile, destination: DocumentFile): Boolean {
+        return try {
+            val children = source.listFiles() ?: return false
+            children.all { child ->
+                val name = child.name ?: return@all false
+                if (child.isDirectory) {
+                    val folder = destination.findFile(name)?.takeIf { it.isDirectory }
+                        ?: destination.createDirectory(name)
+                        ?: return@all false
+                    copyTreeSaf(child, folder)
+                } else if (child.isFile) {
+                    val bytes = contentResolver.openInputStream(child.uri)?.use { it.readBytes() }
+                        ?: return@all false
+                    val existing = destination.findFile(name)
+                    val target = existing ?: destination.createFile("application/octet-stream", name)
+                        ?: return@all false
+                    if (existing != null) {
+                        val current = contentResolver.openInputStream(target.uri)?.use { it.readBytes() }
+                        current != null && current.contentEquals(bytes)
+                    } else {
+                        val written = contentResolver.openOutputStream(target.uri, "w")?.use { it.write(bytes); true } ?: false
+                        val verified = contentResolver.openInputStream(target.uri)?.use { it.readBytes() }
+                        written && verified != null && verified.contentEquals(bytes)
+                    }
+                } else true
             }
+        } catch (e: Exception) {
+            log("[NASKAH] Gagal menyalin cadangan: ${e.message}")
+            false
         }
     }
 
@@ -1684,22 +1702,30 @@ class MainActivity : AppCompatActivity() {
                 log("[MISI] $missionCount teks misi diproses.")
 
                 // Naskah tersandi .sl: hanya ubah jika konfigurasi TS_Decode dikenali.
-                val scenario = root.findFile("scenario")
+                val scenario = gameFolder("scenario")?.takeIf { it.isDirectory }
                 val slFiles = all.filter { it.name?.endsWith(".sl", true) == true }
                 if (scenario != null && slFiles.isNotEmpty()) {
                     val key = getScenarioKey(all)
                     if (key == null) log("[NASKAH] TS_Decode tidak ditemukan; .sl tidak diubah.")
                     else {
-                        val original = root.findFile("scenario_ori") ?: root.createDirectory("scenario_ori")
-                        if (original != null) {
-                            if (original.listFiles().isNullOrEmpty()) {
-                                copyTreeSaf(scenario, original)
-                                log("[NASKAH] Backup dibuat: scenario_ori/")
+                        val scenarioParent = scenario.parentFile ?: root
+                        val original = scenarioParent.findFile("scenario_ori")?.takeIf { it.isDirectory }
+                            ?: scenarioParent.createDirectory("scenario_ori")
+                        if (original == null) {
+                            log("[NASKAH] Gagal membuat folder cadangan; file .sl tidak diubah.")
+                        } else if (original.listFiles().isNullOrEmpty()) {
+                            if (copyTreeSaf(scenario, original) && original.listFiles()?.isNotEmpty() == true) {
+                                log("[NASKAH] Backup berhasil dibuat dan diverifikasi: scenario_ori/")
+                                translateScenarioTree(original, scenario, key, cache)
+                            } else {
+                                log("[NASKAH] Backup tidak lengkap/gagal diverifikasi; file .sl tetap aman dan tidak diubah.")
                             }
+                        } else {
+                            log("[NASKAH] Menggunakan cadangan scenario_ori/ yang sudah ada.")
                             translateScenarioTree(original, scenario, key, cache)
                         }
                     }
-                } else log("[NASKAH] Folder scenario/*.sl tidak ditemukan.")
+                } else log("[NASKAH] Folder www/scenario atau scenario/*.sl tidak ditemukan.")
                 log("=== TERJEMAHAN TEKS TERSISA SELESAI ===")
             } catch (e: Exception) { log("[TEKS SISA ERROR] ${e.message}") }
             finally { isRunning = false }
