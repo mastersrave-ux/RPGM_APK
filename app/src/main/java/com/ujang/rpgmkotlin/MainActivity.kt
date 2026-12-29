@@ -110,8 +110,16 @@ class MainActivity : AppCompatActivity() {
             )
             projectUri = uri
             log("Folder proyek dipilih: $uri")
-            loadKeysAndKamus()
-            statusText.text = "Folder siap"
+            statusText.text = "Memuat konfigurasi proyek..."
+            scope.launch {
+                try {
+                    withContext(Dispatchers.IO) { loadKeysAndKamus() }
+                    statusText.text = "Folder siap"
+                } catch (e: Exception) {
+                    statusText.text = "Folder dipilih"
+                    log("[KONFIGURASI ERROR] ${e.message ?: e.javaClass.simpleName}")
+                }
+            }
         }
     }
 
