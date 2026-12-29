@@ -1865,14 +1865,45 @@ class MainActivity : AppCompatActivity() {
                     translateSisaTexts(texts, cache)
                     if (targets.isNotEmpty()) {
                         val name = file.name ?: return@forEachIndexed
+                        val originalBytes = contentResolver.openInputStream(file.uri)?.use { it.readBytes() }
+                            ?: throw IllegalStateException("Gagal membaca file misi untuk backup: $name")
+                        if (originalBytes.size > 32 * 1024 * 1024) {
+                            log("[MISI] Lewati $name: ukuran melebihi 32 MB.")
+                            return@forEachIndexed
+                        }
                         val backup = file.parentFile?.findFile(name + ".bak_mission")
                             ?: file.parentFile?.createFile("application/json", name + ".bak_mission")
-                        if (backup != null && bacaFile(backup) == null) {
-                            val bytes = contentResolver.openInputStream(file.uri)?.use { it.readBytes() }
-                            if (bytes != null) contentResolver.openOutputStream(backup.uri)?.use { it.write(bytes) }
+                            ?: throw IllegalStateException("Gagal membuat backup misi: $name")
+                        if (backup.length() == 0L) {
+                            val backupWritten = contentResolver.openOutputStream(backup.uri, "wt")?.use {
+                                it.write(originalBytes)
+                                it.flush()
+                                true
+                            } ?: false
+                            val backupCheck = if (backupWritten) contentResolver.openInputStream(backup.uri)?.use { it.readBytes() } else null
+                            if (backupCheck == null || !backupCheck.contentEquals(originalBytes)) {
+                                throw IllegalStateException("Backup misi gagal diverifikasi; file asli tidak diubah: $name")
+                            }
+                        } else if (contentResolver.openInputStream(backup.uri)?.use { it.readBytes() } == null) {
+                            throw IllegalStateException("Backup misi lama tidak dapat dibaca; file tidak diubah: $name")
                         }
                         targets.forEach { it.apply(translateMissionValue(it.text, cache)) }
-                        contentResolver.openOutputStream(file.uri, "wt")?.use { it.write(gson.toJson(json).toByteArray(Charsets.UTF_8)) }
+                        val updatedBytes = gson.toJson(json).toByteArray(Charsets.UTF_8)
+                        val written = contentResolver.openOutputStream(file.uri, "wt")?.use {
+                            it.write(updatedBytes)
+                            it.flush()
+                            true
+                        } ?: false
+                        val verified = if (written) contentResolver.openInputStream(file.uri)?.use { it.readBytes() } else null
+                        if (verified == null || !verified.contentEquals(updatedBytes)) {
+                            contentResolver.openOutputStream(file.uri, "wt")?.use { it.write(originalBytes); it.flush() }
+                            val restored = contentResolver.openInputStream(file.uri)?.use { it.readBytes() }
+                            throw IllegalStateException(
+                                if (restored != null && restored.contentEquals(originalBytes))
+                                    "Verifikasi hasil gagal; file asli berhasil dipulihkan: $name"
+                                else "Verifikasi hasil dan pemulihan gagal. Pulihkan dari ${name}.bak_mission"
+                            )
+                        }
                         missionCount += texts.size
                     }
                     setProgress(index + 1, jsonFiles.size, "Misi")
