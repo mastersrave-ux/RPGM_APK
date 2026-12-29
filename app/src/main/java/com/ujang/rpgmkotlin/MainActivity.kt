@@ -1327,40 +1327,111 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun jalankanCariTeks(query: String) {
+        if (isRunning) {
+            Toast.makeText(this, "Proses lain masih berjalan", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (query.isBlank()) return
+
         stopFlag = false
-        if (isRunning) return
         isRunning = true
+        progressBar.progress = 0
+        statusText.text = "Menyiapkan pencarian..."
+        log("[CARI] Mulai mencari: $query")
+
         scope.launch {
             try {
-                val root = getProjectRoot() ?: return@launch
-                val files = mutableListOf<DocumentFile>()
-                semuaFile(root, files)
-                val hasil = mutableListOf<String>()
-                val scenarioKey = getScenarioKey(files)
-                files.forEachIndexed { index, file ->
-                    if (stopFlag) return@forEachIndexed
-                    val name = file.name ?: return@forEachIndexed
-                    if (!(name.endsWith(".json", true) || name.endsWith(".js", true) || name.endsWith(".csv", true) || name.endsWith(".txt", true) || name.endsWith(".html", true) || name.endsWith(".sl", true))) return@forEachIndexed
-                    var content = bacaFile(file) ?: return@forEachIndexed
-                    if (name.endsWith(".sl", true)) {
-                        if (scenarioKey == null) return@forEachIndexed
-                        content = xorNaskah(content, scenarioKey)
-                    }
-                    content.lines().forEachIndexed { lineIndex, line ->
-                        if (line.contains(query, ignoreCase = true)) {
-                            hasil.add("$name | baris ${lineIndex + 1} | ${line.trim().take(200)}")
+                val jumlah = withContext(Dispatchers.IO) {
+                    val root = getProjectRoot() ?: throw IllegalStateException("Folder proyek tidak tersedia")
+                    val files = mutableListOf<DocumentFile>()
+                    daftarFilePencarian(root, files, 0)
+                    val hasil = mutableListOf<String>()
+                    val scenarioKey = getScenarioKey(files)
+
+                    files.forEachIndexed { index, file ->
+                        if (stopFlag) return@forEachIndexed
+                        val name = file.name ?: return@forEachIndexed
+                        try {
+                            val raw = bacaFile(file) ?: return@forEachIndexed
+                            // Hindari file tunggal yang sangat besar menyebabkan kehabisan memori.
+                            if (raw.length > 4_000_000) {
+                                log("[LEWATI] $name (lebih dari 4 MB)")
+                                return@forEachIndexed
+                            }
+                            val content = if (name.endsWith(".sl", true)) {
+                                if (scenarioKey == null) {
+                                    log("[LEWATI] $name (kunci naskah tidak ditemukan)")
+                                    return@forEachIndexed
+                                }
+                                xorNaskah(raw, scenarioKey)
+                            } else raw
+
+                            content.lineSequence().forEachIndexed { lineIndex, line ->
+                                if (line.contains(query, ignoreCase = true)) {
+                                    if (hasil.size < 10000) {
+                                        hasil.add("$name | baris ${lineIndex + 1} | ${line.trim().take(200)}")
+                                    }
+                                }
+                            }
+                        } catch (e: Exception) {
+                            log("[CARI] Gagal membaca ${name}: ${e.message}")
+                        }
+                        withContext(Dispatchers.Main) {
+                            setProgress(index + 1, files.size, "Mencari: $name (${index + 1}/${files.size})")
                         }
                     }
-                    setProgress(index + 1, files.size, "Cari: $name")
+
+                    val status = if (stopFlag) "Pencarian dihentikan" else "Pencarian selesai"
+                    val laporan = "Kata kunci: $query\nStatus: $status\nJumlah file: ${files.size}\nJumlah temuan: ${hasil.size}\n\n" +
+                        hasil.joinToString("\n")
+                    val reportFile = root.findFile("hasil_pencarian.txt")
+                        ?: root.createFile("text/plain", "hasil_pencarian.txt")
+                    if (reportFile != null) {
+                        contentResolver.openOutputStream(reportFile.uri, "wt")?.use {
+                            it.write(laporan.toByteArray(Charsets.UTF_8))
+                        } ?: throw IllegalStateException("Tidak dapat menyimpan laporan pencarian")
+                    } else {
+                        throw IllegalStateException("Gagal membuat hasil_pencarian.txt")
+                    }
+                    hasil.size
                 }
-                simpanLaporan("hasil_pencarian.txt", "Kata kunci: $query\n\n" + hasil.joinToString("\n"))
-                log("Pencarian selesai: ${hasil.size} temuan")
+                log("[CARI] Selesai. $jumlah temuan. Laporan: hasil_pencarian.txt")
+                statusText.text = "Pencarian selesai • $jumlah temuan"
+                Toast.makeText(this@MainActivity, "Pencarian selesai: $jumlah temuan temuan", Toast.LENGTH_LONG).show()
+            } catch (e: Exception) {
+                log("[CARI ERROR] ${e.message ?: e.javaClass.simpleName}")
+                statusText.text = "Pencarian gagal"
+                Toast.makeText(this@MainActivity, "Pencarian gagal: ${e.message}", Toast.LENGTH_LONG).show()
             } finally {
                 isRunning = false
             }
         }
     }
 
+    // Hanya kumpulkan jenis file yang dicari; hindari folder backup/cache dan rekursi terlalu dalam.
+    private fun daftarFilePencarian(
+        folder: DocumentFile,
+        output: MutableList<DocumentFile>,
+        depth: Int
+    ) {
+        if (depth > 20 || output.size >= 15000) return
+        val ekstensi = setOf(".json", ".js", ".csv", ".txt", ".html", ".sl")
+        val folderDilewati = setOf("node_modules", ".git", "temp_checkpoint", "cache", "hasil", "hasil_csv")
+        folder.listFiles()?.forEach { file ->
+            if (output.size >= 15000) return
+            try {
+                if (file.isDirectory) {
+                    if (file.name?.lowercase() !in folderDilewati) {
+                        daftarFilePencarian(file, output, depth + 1)
+                    }
+                } else if (file.isFile && ekstensi.any { file.name?.endsWith(it, true) == true }) {
+                    output.add(file)
+                }
+            } catch (e: Exception) {
+                log("[CARI] Lewati item tidak dapat diakses: ${file.name}")
+            }
+        }
+    }
 
 
     private data class NaskahPart(val start: Int, val end: Int, val text: String)
