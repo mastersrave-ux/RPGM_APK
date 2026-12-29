@@ -1278,8 +1278,9 @@ class MainActivity : AppCompatActivity() {
                         literal.findAll(line).forEach { match ->
                             val index = stringIndex++
                             val value = match.groupValues[2].trim()
-                            if (value.contains(' ') && value.length >= 4 &&
-                                value !in setOf("use strict", "true", "false", "undefined", "function")) {
+                            if (value.length >= 3 && Regex("[A-Za-z]{2}").containsMatchIn(value) &&
+                                value !in setOf("use strict", "true", "false", "undefined", "function", "return", "this", "null", "NaN") &&
+                                !value.startsWith("img/") && !value.startsWith("audio/")) {
                                 output.add("TX_${index.toString().padStart(4, '0')} ||| $value")
                             }
                         }
@@ -1687,15 +1688,19 @@ class MainActivity : AppCompatActivity() {
                 val original = bacaFile(plugin) ?: return@launch
                 val backup = plugin.parentFile?.findFile(plugin.name + ".bak") ?: plugin.parentFile?.createFile("text/plain", plugin.name + ".bak")
                 if (backup != null && bacaFile(backup) == null) contentResolver.openOutputStream(backup.uri)?.use { it.write(original.toByteArray(Charsets.UTF_8)) }
-                val regex = Regex("""(["'])(.*?)(?<!\\\\)\\1""")
+                val regex = Regex("""(["'])(.*?)(?<!\\)\1""")
                 var index = 0
-                val updated = regex.replace(original) { m ->
-                    val key = "TX_${index.toString().padStart(4, '0')}"
-                    index++
-                    val value = map[key]
-                    if (value == null) m.value else {
-                        val q = m.groupValues[1]
-                        q + value.replace("\\", "\\\\").replace(q, "\\$q") + q
+                val updated = original.split("\n").joinToString("\n") { line ->
+                    val trimmed = line.trim()
+                    if (trimmed.startsWith("//") || trimmed.startsWith("/*") || trimmed.startsWith("*")) line
+                    else regex.replace(line) { m ->
+                        val key = "TX_" + index.toString().padStart(4, '0')
+                        index++
+                        val value = map[key]
+                        if (value == null) m.value else {
+                            val q = m.groupValues[1]
+                            q + value.replace("\\", "\\\\").replace(q, "\\$q") + q
+                        }
                     }
                 }
                 contentResolver.openOutputStream(plugin.uri, "wt")?.use { it.write(updated.toByteArray(Charsets.UTF_8)) }
