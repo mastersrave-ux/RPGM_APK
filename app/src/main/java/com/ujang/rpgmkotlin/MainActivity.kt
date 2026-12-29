@@ -315,14 +315,12 @@ class MainActivity : AppCompatActivity() {
             textSize = 13f
             typeface = android.graphics.Typeface.MONOSPACE
             setPadding(12)
-            setBackgroundColor(0xFF263238.toInt())
-            setTextColor(0xFFFFFFFF.toInt())
+            setTextColor(0xFF263238.toInt())
             setTextIsSelectable(true)
         }
         val logScroll = ScrollView(this).apply {
             isFillViewport = true
             clipToPadding = false
-            setBackgroundColor(0xFF263238.toInt())
             addView(logBox, ScrollView.LayoutParams(
                 ScrollView.LayoutParams.MATCH_PARENT,
                 ScrollView.LayoutParams.WRAP_CONTENT
