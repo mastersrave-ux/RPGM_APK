@@ -1715,8 +1715,8 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun saveSisaCache(cache: Map<String, String>) {
-        tulisTeksRoot("cache_sisa_android.json", gson.toJson(cache))
+    private fun saveSisaCache(cache: Map<String, String>): Boolean {
+        return tulisTeksRoot("cache_sisa_android.json", gson.toJson(cache))
     }
 
     private suspend fun translateSisaTexts(texts: List<String>, cache: MutableMap<String, String>) {
@@ -1727,7 +1727,9 @@ class MainActivity : AppCompatActivity() {
             batch.zip(result).forEach { (source, translated) ->
                 if (translated.isNotBlank() && translated != source) cache[source] = translated
             }
-            saveSisaCache(cache)
+            if (!saveSisaCache(cache)) {
+                throw IllegalStateException("Cache teks tersisa gagal disimpan/diverifikasi. Proses dihentikan agar batch tidak hilang.")
+            }
             setProgress(min((index + 1) * UKURAN_BATCH, missing.size), missing.size, "Teks tersisa")
         }
     }
@@ -2214,8 +2216,12 @@ class MainActivity : AppCompatActivity() {
                             output[at] = pair.first to results[i]
                         }
                     }
-                    withContext(Dispatchers.IO) {
-                        tulisTeksRoot("teks_plugin.txt", output.joinToString("\n") { "${it.first} ||| ${it.second}" })
+                    val pluginCheckpoint = output.joinToString("\n") { "${it.first} ||| ${it.second}" }
+                    val checkpointSaved = withContext(Dispatchers.IO) {
+                        tulisTeksRoot("teks_plugin.txt", pluginCheckpoint)
+                    }
+                    if (!checkpointSaved) {
+                        throw IllegalStateException("Checkpoint teks_plugin.txt gagal disimpan/diverifikasi pada batch ${index + 1}.")
                     }
                     setProgress(min((index + 1) * 10, entries.size), entries.size, "Plugin JS")
                 }
