@@ -1096,12 +1096,52 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun writeJsonToHasil(folder: DocumentFile, name: String, data: JsonElement) {
-        val pretty = gson.toJson(data)
-        val file = folder.findFile(name) ?: folder.createFile("application/json", name)
-        file?.let {
-            contentResolver.openOutputStream(it.uri, "wt")?.use { out ->
-                out.write(pretty.toByteArray(Charsets.UTF_8))
+        val bytes = gson.toJson(data).toByteArray(Charsets.UTF_8)
+        val existing = folder.findFile(name)
+        val suffix = System.currentTimeMillis().toString() + "_" + (0..9999).random().toString()
+        val tempName = "$name.tmp_$suffix"
+        val backupName = "$name.bak_$suffix"
+        val temp = folder.createFile("application/octet-stream", tempName)
+            ?: throw IllegalStateException("Tidak dapat membuat file sementara untuk $name.")
+        var backup: DocumentFile? = null
+        try {
+            contentResolver.openOutputStream(temp.uri, "wt")?.use { it.write(bytes) }
+                ?: throw IllegalStateException("Tidak dapat menulis file sementara $name.")
+            val staged = contentResolver.openInputStream(temp.uri)?.use { it.readBytes() }
+            if (staged == null || !staged.contentEquals(bytes)) {
+                throw IllegalStateException("Verifikasi file sementara gagal: $name.")
             }
+
+            if (existing != null) {
+                if (!existing.renameTo(backupName)) {
+                    throw IllegalStateException("Tidak dapat mengamankan file lama $name; file lama tetap dipertahankan.")
+                }
+                backup = folder.findFile(backupName)
+                    ?: throw IllegalStateException("File lama $name sudah diamankan tetapi backup tidak ditemukan.")
+            }
+
+            if (!temp.renameTo(name)) {
+                backup?.renameTo(name)
+                throw IllegalStateException("Tidak dapat memasang file JSON baru $name.")
+            }
+            val installed = folder.findFile(name)
+                ?: throw IllegalStateException("File JSON hasil tidak ditemukan setelah pemasangan: $name.")
+            val verified = contentResolver.openInputStream(installed.uri)?.use { it.readBytes() }
+            if (verified == null || !verified.contentEquals(bytes)) {
+                installed.delete()
+                if (backup != null && !backup.renameTo(name)) {
+                    throw IllegalStateException("Verifikasi $name gagal dan pemulihan backup juga gagal.")
+                }
+                throw IllegalStateException("Verifikasi hasil JSON gagal: $name; file lama dipulihkan bila tersedia.")
+            }
+            backup?.delete()
+        } catch (e: Exception) {
+            if (folder.findFile(name) == null && backup != null) {
+                backup.renameTo(name)
+            }
+            throw e
+        } finally {
+            folder.findFile(tempName)?.delete()
         }
     }
 
