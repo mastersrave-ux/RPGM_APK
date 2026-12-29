@@ -802,13 +802,13 @@ class MainActivity : AppCompatActivity() {
                         val script = params[0].asString
                         val match = POLA_DIALOG_SCRIPT.matchEntire(script)
                         if (match != null) {
-                            val raw = Regex("""\\\\(.)""").replace(match.groupValues[3]) {
-                                if (it.groupValues[1] == "n") "\\n" else it.groupValues[1]
+                            val raw = Regex("""\\(.)""").replace(match.groupValues[3]) {
+                                if (it.groupValues[1] == "n") "\n" else it.groupValues[1]
                             }
                             targets.add(Target(raw, null) { result ->
                                 val quote = match.groupValues[2]
-                                val escaped = result.replace("\\\\", "\\\\\\\\")
-                                    .replace(quote, "\\\\" + quote).replace("\\n", "\\\\n")
+                                val escaped = result.replace("\\", "\\\\")
+                                    .replace(quote, "\\" + quote).replace("\n", "\\n")
                                 val newParams = JsonArray()
                                 newParams.add(match.groupValues[1] + quote + escaped + quote + match.groupValues[4])
                                 for (k in 1 until params.size()) newParams.add(params[k])
