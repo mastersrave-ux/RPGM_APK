@@ -312,15 +312,15 @@ class MainActivity : AppCompatActivity() {
         val logScroll = ScrollView(this).apply {
             addView(logBox)
             layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 150
+                LinearLayout.LayoutParams.MATCH_PARENT, 220
             )
         }
         root.addView(logScroll)
         setContentView(root)
 
-        log("=== RPG Maker MV/MZ All-in-One Suite v2.7 Android ===")
+        log("=== RPG Maker MV/MZ All-in-One Suite v2.9 Android ===")
         log("Pilih tab modul, pilih folder game, lalu jalankan tombol proses.")
-        log("Modul Pengganti Font tidak disertakan sesuai spesifikasi.")
+        log("Modul RPGM Suite Android sedang disiapkan.")
     }
 
     // ===================== HELPER FILE (SAF) =====================
