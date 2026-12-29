@@ -374,7 +374,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun log(msg: String) {
         runOnUiThread {
-            logBox.append("${msg}\n")
+            // Batasi log agar TextView tidak terus membesar dan menyebabkan aplikasi berat/crash.
+            val barisBaru = (logBox.text.toString() + msg + "\\n").lines()
+            logBox.text = barisBaru.takeLast(500).joinToString("\\n")
             logBox.post {
                 (logBox.parent as? ScrollView)?.fullScroll(android.view.View.FOCUS_DOWN)
             }
@@ -1205,10 +1207,35 @@ class MainActivity : AppCompatActivity() {
 
 
     // ===================== SCAN, EKSTRAK JS, DAN CARI TEKS =====================
-    private fun semuaFile(folder: DocumentFile, output: MutableList<DocumentFile>) {
-        folder.listFiles()?.forEach { file ->
-            if (file.isDirectory) semuaFile(file, output)
-            else if (file.isFile) output.add(file)
+    private fun semuaFile(
+        folder: DocumentFile,
+        output: MutableList<DocumentFile>,
+        depth: Int = 0
+    ) {
+        // Batasi rekursi dan jumlah file agar proyek besar tidak membuat aplikasi kehabisan memori.
+        if (depth > 24 || output.size >= 12000) return
+        val folderLewati = setOf(
+            ".git", "node_modules", "temp_checkpoint", "cache", "hasil",
+            "hasil_csv", "backup", "backup_7z", "scenario_ori"
+        )
+        try {
+            folder.listFiles()?.forEach { file ->
+                if (output.size >= 12000) return
+                try {
+                    if (file.isDirectory) {
+                        val nama = file.name?.lowercase()
+                        if (nama != null && nama !in folderLewati) {
+                            semuaFile(file, output, depth + 1)
+                        }
+                    } else if (file.isFile) {
+                        output.add(file)
+                    }
+                } catch (e: Exception) {
+                    log("[SCAN] Item dilewati: ${file.name} (${e.message})")
+                }
+            }
+        } catch (e: Exception) {
+            log("[SCAN] Folder dilewati: ${folder.name} (${e.message})")
         }
     }
 
