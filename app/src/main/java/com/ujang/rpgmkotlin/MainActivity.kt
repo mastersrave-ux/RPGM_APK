@@ -1110,8 +1110,13 @@ class MainActivity : AppCompatActivity() {
                 continue
             }
 
-            val mulaiDari = stateFile?.let { bacaFile(it)?.trim()?.toIntOrNull() } ?: 0
-            var idx = mulaiDari.coerceIn(0, targets.size)
+            val stateText = stateFile?.let { bacaFile(it)?.trim() }
+            val savedIndex = stateText?.toIntOrNull()
+            val validIndex = savedIndex != null && savedIndex in 0..targets.size
+            if (checkpoint != null && stateFile != null && !validIndex) {
+                log("[CHECKPOINT] Indeks $name tidak valid; mulai ulang dari teks pertama agar tidak ada teks yang terlewati.")
+            }
+            var idx = if (validIndex) savedIndex!! else 0
             log("[PROSES] $name | ${targets.size} teks | lanjut dari $idx")
             while (idx < targets.size) {
                 if (stopFlag) break
