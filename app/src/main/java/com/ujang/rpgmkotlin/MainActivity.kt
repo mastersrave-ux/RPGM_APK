@@ -1243,33 +1243,41 @@ class MainActivity : AppCompatActivity() {
         isRunning = true
         scope.launch {
             try {
-                val root = getProjectRoot() ?: return@launch
-                val files = mutableListOf<DocumentFile>()
-                semuaFile(root, files)
-                val hasil = mutableListOf<String>()
-                val scenarioKey = getScenarioKey(files)
-                val polaInggris = Regex("\\b(the|and|you|your|this|that|what|where|when|have|with|will|don't|can't|please|sorry)\\b", RegexOption.IGNORE_CASE)
-                files.forEachIndexed { index, file ->
-                    if (stopFlag) return@forEachIndexed
-                    val name = file.name ?: return@forEachIndexed
-                    if (!(name.endsWith(".json", true) || name.endsWith(".js", true) || name.endsWith(".csv", true) || name.endsWith(".txt", true) || name.endsWith(".sl", true))) return@forEachIndexed
-                    var content = bacaFile(file) ?: return@forEachIndexed
-                    if (name.endsWith(".sl", true)) {
-                        if (scenarioKey == null) return@forEachIndexed
-                        content = xorNaskah(content, scenarioKey)
-                    }
-                    val rel = name
-                    content.lines().forEachIndexed { lineIndex, line ->
-                        if (polaInggris.containsMatchIn(line) && line.trim().length >= 8) {
-                            hasil.add("$rel | baris ${lineIndex + 1} | ${line.trim().take(180)}")
+                withContext(Dispatchers.IO) {
+                    val root = getProjectRoot() ?: return@withContext
+                    val files = mutableListOf<DocumentFile>()
+                    semuaFile(root, files)
+                    val hasil = mutableListOf<String>()
+                    val scenarioKey = getScenarioKey(files)
+                    val polaInggris = Regex("\\b(the|and|you|your|this|that|what|where|when|have|with|will|don't|can't|please|sorry)\\b", RegexOption.IGNORE_CASE)
+                    files.forEachIndexed { index, file ->
+                        if (stopFlag) return@forEachIndexed
+                        val name = file.name ?: return@forEachIndexed
+                        if (!(name.endsWith(".json", true) || name.endsWith(".js", true) || name.endsWith(".csv", true) || name.endsWith(".txt", true) || name.endsWith(".sl", true))) return@forEachIndexed
+                        var content = bacaFile(file) ?: return@forEachIndexed
+                        if (name.endsWith(".sl", true)) {
+                            if (scenarioKey == null) return@forEachIndexed
+                            content = xorNaskah(content, scenarioKey)
+                        }
+                        content.lineSequence().forEachIndexed { lineIndex, line ->
+                            if (polaInggris.containsMatchIn(line) && line.trim().length >= 8 && hasil.size < 20000) {
+                                hasil.add("$name | baris ${lineIndex + 1} | ${line.trim().take(180)}")
+                            }
+                        }
+                        if ((index + 1) % 10 == 0 || index == files.lastIndex) {
+                            setProgress(index + 1, files.size, "Scan: $name")
                         }
                     }
-                    setProgress(index + 1, files.size, "Scan: $name")
+                    val status = if (stopFlag) "Dihentikan pengguna" else "Selesai"
+                    val report = "=== LAPORAN SCAN TEKS BERPOTENSI INGGRIS ===\\nStatus: $status\\nJumlah file: ${files.size}\\nJumlah kandidat: ${hasil.size}\\n\\n" + hasil.joinToString("\\n")
+                    simpanLaporan("laporan_scan_android.txt", report)
+                    log("[SCAN] $status. ${hasil.size} baris kandidat.")
+                    withContext(Dispatchers.Main) {
+                        Toast.makeText(this@MainActivity, "Scan $status: ${hasil.size} temuan", Toast.LENGTH_LONG).show()
+                    }
                 }
-                val report = "=== LAPORAN SCAN TEKS BERPOTENSI INGGRIS ===\n" + hasil.joinToString("\n")
-                simpanLaporan("laporan_scan_android.txt", report)
-                log("=== Scan selesai: ${hasil.size} baris kandidat ===")
-                Toast.makeText(this@MainActivity, "Scan selesai: ${hasil.size} temuan", Toast.LENGTH_LONG).show()
+            } catch (e: Exception) {
+                log("[SCAN ERROR] ${e.message ?: e.javaClass.simpleName}")
             } finally {
                 isRunning = false
             }
@@ -1285,30 +1293,39 @@ class MainActivity : AppCompatActivity() {
         isRunning = true
         scope.launch {
             try {
-                val root = getProjectRoot() ?: return@launch
-                val files = mutableListOf<DocumentFile>()
-                semuaFile(root, files)
-                val output = mutableListOf<String>()
-                val literal = Regex("""(["'])(.*?)(?<!\\)\1""")
-                var stringIndex = 0
-                files.filter { it.name == "CNTL_TranslationOverride.js" }.forEach { file ->
-                    val source = bacaFile(file) ?: return@forEach
-                    source.lines().forEachIndexed { lineIndex, line ->
-                        val trimmed = line.trim()
-                        if (trimmed.startsWith("//") || trimmed.startsWith("/*") || trimmed.startsWith("*")) return@forEachIndexed
-                        literal.findAll(line).forEach { match ->
-                            val index = stringIndex++
-                            val value = match.groupValues[2].trim()
-                            if (value.length >= 3 && Regex("[A-Za-z]{2}").containsMatchIn(value) &&
-                                value !in setOf("use strict", "true", "false", "undefined", "function", "return", "this", "null", "NaN") &&
-                                !value.startsWith("img/") && !value.startsWith("audio/")) {
-                                output.add("TX_${index.toString().padStart(4, '0')} ||| $value")
+                withContext(Dispatchers.IO) {
+                    val root = getProjectRoot() ?: return@withContext
+                    val files = mutableListOf<DocumentFile>()
+                    semuaFile(root, files)
+                    val output = mutableListOf<String>()
+                    val literal = Regex("""(["'])(.*?)(?<!\\)\\1""")
+                    var stringIndex = 0
+                    val plugins = files.filter { it.name == "CNTL_TranslationOverride.js" }
+                    if (plugins.isEmpty()) {
+                        log("[JS] CNTL_TranslationOverride.js tidak ditemukan.")
+                        return@withContext
+                    }
+                    plugins.forEach { file ->
+                        val source = bacaFile(file) ?: return@forEach
+                        source.lineSequence().forEachIndexed { _, line ->
+                            val trimmed = line.trim()
+                            if (trimmed.startsWith("//") || trimmed.startsWith("/*") || trimmed.startsWith("*")) return@forEachIndexed
+                            literal.findAll(line).forEach { match ->
+                                val index = stringIndex++
+                                val value = match.groupValues[2].trim()
+                                if (value.length >= 3 && Regex("[A-Za-z]{2}").containsMatchIn(value) &&
+                                    value !in setOf("use strict", "true", "false", "undefined", "function", "return", "this", "null", "NaN") &&
+                                    !value.startsWith("img/") && !value.startsWith("audio/")) {
+                                    output.add("TX_${index.toString().padStart(4, '0')} ||| $value")
+                                }
                             }
                         }
                     }
+                    simpanLaporan("teks_plugin.txt", output.joinToString("\\n"))
+                    log("[JS] Ekstraksi selesai: ${output.size} teks ditemukan.")
                 }
-                simpanLaporan("teks_plugin.txt", output.joinToString("\n"))
-                log("Ekstraksi Plugin JS selesai: ${output.size} teks ditemukan")
+            } catch (e: Exception) {
+                log("[JS EXTRACT ERROR] ${e.message ?: e.javaClass.simpleName}")
             } finally {
                 isRunning = false
             }
@@ -2025,10 +2042,11 @@ class MainActivity : AppCompatActivity() {
                 val root = getProjectRoot() ?: return@launch
                 val file = root.findFile("game_messages.csv")
                 if (file == null) { log("[CSV] game_messages.csv tidak ditemukan di folder utama"); return@launch }
-                val rows = parseCsv(bacaFile(file) ?: return@launch).map { it.toMutableList() }.toMutableList()
+                val csvText = bacaFile(file) ?: return@launch
+                val rows = parseCsv(csvText.removePrefix("\uFEFF")).map { it.toMutableList() }.toMutableList()
                 if (rows.isEmpty()) { log("[CSV] File kosong"); return@launch }
-                val col = rows[0].indexOf("en")
-                if (col < 0) { log("[CSV] Kolom 'en' tidak ditemukan"); return@launch }
+                val col = rows[0].indexOfFirst { it.trim().removePrefix("\uFEFF").equals("en", ignoreCase = true) }
+                if (col < 0) { log("[CSV] Kolom 'en' tidak ditemukan. Periksa header CSV."); return@launch }
                 val allTexts = rows.drop(1).mapNotNull { it.getOrNull(col) }.filter { it.isNotBlank() && POLA_KODE_RPGM.replace(it, "").isNotBlank() }.distinct()
                 val cache = mutableMapOf<String, String>()
                 readTextFile("cache_csv_android.json")?.let { saved ->
