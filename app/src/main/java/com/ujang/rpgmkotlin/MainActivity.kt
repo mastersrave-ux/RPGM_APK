@@ -1849,49 +1849,74 @@ class MainActivity : AppCompatActivity() {
         isRunning = true
         scope.launch {
             try {
-                val root = getProjectRoot() ?: return@launch
-                val all = mutableListOf<DocumentFile>()
-                semuaFile(root, all)
-                val plugin = all.firstOrNull { it.name == "CNTL_TranslationOverride.js" }
-                if (plugin == null) { log("[!] CNTL_TranslationOverride.js tidak ditemukan"); return@launch }
-                val txt = readTextFile("teks_plugin.txt")
-                if (txt.isNullOrBlank()) { log("[!] teks_plugin.txt kosong/tidak ditemukan"); return@launch }
-                val map = txt.lines().mapNotNull {
-                    val p = it.split(" ||| ", limit = 2)
-                    if (p.size == 2 && p[0].startsWith("TX_")) p[0] to p[1] else null
-                }.toMap()
-                if (map.isEmpty()) { log("[!] Format teks_plugin.txt tidak sesuai. Ekstrak ulang."); return@launch }
-                val original = bacaFile(plugin) ?: return@launch
-                val existingBackup = plugin.parentFile?.findFile(plugin.name + ".bak")
-                val backup = existingBackup ?: plugin.parentFile?.createFile("text/plain", plugin.name + ".bak")
-                    ?: throw IllegalStateException("Tidak dapat membuat backup plugin.")
-                if (existingBackup == null || bacaFile(backup).isNullOrEmpty()) {
-                    val backupWritten = contentResolver.openOutputStream(backup.uri, "wt")?.use {
-                        it.write(original.toByteArray(Charsets.UTF_8))
-                    } != null
-                    if (!backupWritten || bacaFile(backup) != original) {
-                        throw IllegalStateException("Verifikasi backup plugin gagal. File asli tidak diubah.")
+                withContext(Dispatchers.IO) {
+                    val root = getProjectRoot() ?: return@withContext
+                    val all = mutableListOf<DocumentFile>()
+                    semuaFile(root, all)
+                    val plugin = all.firstOrNull { it.name == "CNTL_TranslationOverride.js" }
+                    if (plugin == null) { log("[!] CNTL_TranslationOverride.js tidak ditemukan"); return@withContext }
+                    val txt = readTextFile("teks_plugin.txt")
+                    if (txt.isNullOrBlank()) { log("[!] teks_plugin.txt kosong/tidak ditemukan"); return@withContext }
+                    val map = txt.lineSequence().mapNotNull {
+                        val p = it.split(" ||| ", limit = 2)
+                        if (p.size == 2 && p[0].startsWith("TX_")) p[0] to p[1] else null
+                    }.toMap()
+                    if (map.isEmpty()) { log("[!] Format teks_plugin.txt tidak sesuai. Ekstrak ulang."); return@withContext }
+                    val original = bacaFile(plugin) ?: throw IllegalStateException("Plugin asli tidak dapat dibaca.")
+                    val backupName = plugin.name + ".bak"
+                    val existingBackup = plugin.parentFile?.findFile(backupName)
+                    val backup = existingBackup ?: plugin.parentFile?.createFile("text/plain", backupName)
+                        ?: throw IllegalStateException("Tidak dapat membuat backup plugin.")
+                    if (existingBackup == null) {
+                        val written = contentResolver.openOutputStream(backup.uri, "wt")?.use {
+                            it.write(original.toByteArray(Charsets.UTF_8))
+                            true
+                        } ?: false
+                        val verified = if (written) bacaFile(backup) else null
+                        if (verified != original) {
+                            throw IllegalStateException("Verifikasi backup plugin gagal. File asli tidak diubah.")
+                        }
+                    } else if (bacaFile(backup).isNullOrEmpty()) {
+                        throw IllegalStateException("Backup plugin yang sudah ada kosong. File asli tidak diubah; periksa backup secara manual.")
                     }
-                }
-                val regex = Regex("""(["'])(.*?)(?<!\\)\1""")
-                var index = 0
-                val updated = original.split("\n").joinToString("\n") { line ->
-                    val trimmed = line.trim()
-                    if (trimmed.startsWith("//") || trimmed.startsWith("/*") || trimmed.startsWith("*")) line
-                    else regex.replace(line) { m ->
-                        val key = "TX_" + index.toString().padStart(4, '0')
-                        index++
-                        val value = map[key]
-                        if (value == null) m.value else {
-                            val q = m.groupValues[1]
-                            q + value.replace("\\", "\\\\").replace(q, "\\$q") + q
+
+                    val regex = Regex("""(["'])(.*?)(?<!\\)\\1""")
+                    var index = 0
+                    val updated = original.split("\n").joinToString("\n") { line ->
+                        val trimmed = line.trim()
+                        if (trimmed.startsWith("//") || trimmed.startsWith("/*") || trimmed.startsWith("*")) line
+                        else regex.replace(line) { match ->
+                            val key = "TX_" + index.toString().padStart(4, '0')
+                            index++
+                            val value = map[key]
+                            if (value == null) match.value else {
+                                val quote = match.groupValues[1]
+                                quote + value.replace("\\", "\\\\").replace(quote, "\\$quote") + quote
+                            }
                         }
                     }
+                    val written = contentResolver.openOutputStream(plugin.uri, "wt")?.use {
+                        it.write(updated.toByteArray(Charsets.UTF_8))
+                        true
+                    } ?: false
+                    val verified = if (written) bacaFile(plugin) else null
+                    if (verified != updated) {
+                        contentResolver.openOutputStream(plugin.uri, "wt")?.use {
+                            it.write(original.toByteArray(Charsets.UTF_8))
+                        }
+                        val restored = bacaFile(plugin)
+                        throw IllegalStateException(
+                            if (restored == original) "Verifikasi impor gagal; file asli berhasil dipulihkan."
+                            else "Verifikasi impor gagal dan pemulihan otomatis tidak berhasil. Pulihkan dari $backupName."
+                        )
+                    }
+                    log("[JS] Impor selesai dan diverifikasi. Backup: $backupName")
                 }
-                contentResolver.openOutputStream(plugin.uri, "wt")?.use { it.write(updated.toByteArray(Charsets.UTF_8)) }
-                log("[JS] Impor selesai. Backup: ${plugin.name}.bak")
-            } catch (e: Exception) { log("[JS ERROR] ${e.message}") }
-            finally { isRunning = false }
+            } catch (e: Exception) {
+                log("[JS ERROR] ${e.message ?: e.javaClass.simpleName}")
+            } finally {
+                isRunning = false
+            }
         }
     }
 
