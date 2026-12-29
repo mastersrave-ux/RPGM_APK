@@ -1656,10 +1656,12 @@ class MainActivity : AppCompatActivity() {
                 val root = getProjectRoot() ?: return@launch
                 val file = root.findFile("game_messages.csv")
                 if (file == null) { log("[CSV] game_messages.csv tidak ditemukan di folder utama"); return@launch }
-                val rows = parseCsv(bacaFile(file) ?: return@launch).map { it.toMutableList() }.toMutableList()
+                val csvText = bacaFile(file) ?: return@launch
+                // Kompatibel dengan CSV UTF-8 BOM dan variasi spasi pada nama kolom.
+                val rows = parseCsv(csvText.removePrefix("\uFEFF")).map { it.toMutableList() }.toMutableList()
                 if (rows.isEmpty()) { log("[CSV] File kosong"); return@launch }
-                val col = rows[0].indexOf("en")
-                if (col < 0) { log("[CSV] Kolom 'en' tidak ditemukan"); return@launch }
+                val col = rows[0].indexOfFirst { it.trim().removePrefix("\uFEFF").equals("en", ignoreCase = true) }
+                if (col < 0) { log("[CSV] Kolom 'en' tidak ditemukan. Periksa header CSV."); return@launch }
                 val allTexts = rows.drop(1).mapNotNull { it.getOrNull(col) }.filter { it.isNotBlank() && POLA_KODE_RPGM.replace(it, "").isNotBlank() }.distinct()
                 val cache = mutableMapOf<String, String>()
                 readTextFile("cache_csv_android.json")?.let { saved ->
@@ -1668,18 +1670,24 @@ class MainActivity : AppCompatActivity() {
                 }
                 val texts = allTexts.filter { it !in cache }
                 log("[CSV] Teks baru/perlu dicoba ulang: ${texts.size} | cache: ${cache.size}")
+                var batchesDone = 0
                 texts.chunked(25).forEachIndexed { index, batch ->
                     if (stopFlag) return@forEachIndexed
                     val translated = translateBatch(batch.map { it to 62 })
                     batch.zip(translated).forEach { (a, b) -> if (b.isNotBlank() && b != a) cache[a] = b }
                     tulisTeksRoot("cache_csv_android.json", gson.toJson(cache))
+                    batchesDone = index + 1
                     setProgress(min((index + 1) * 25, texts.size), texts.size, "CSV")
                 }
                 rows.drop(1).forEach { r -> if (r.size > col) cache[r[col]]?.let { r[col] = it } }
                 val folder = root.findFile("hasil_csv") ?: root.createDirectory("hasil_csv")
                 val out = folder?.findFile("game_messages.csv") ?: folder?.createFile("text/csv", "game_messages.csv")
-                if (out != null) contentResolver.openOutputStream(out.uri, "wt")?.use { it.write(encodeCsv(rows).toByteArray(Charsets.UTF_8)) }
-                log("[CSV] Selesai. ${cache.size} teks diterjemahkan ke hasil_csv/game_messages.csv")
+                if (out == null) throw IllegalStateException("Tidak dapat membuat hasil_csv/game_messages.csv")
+                val csvBytes = encodeCsv(rows).toByteArray(Charsets.UTF_8)
+                contentResolver.openOutputStream(out.uri, "wt")?.use { it.write(csvBytes) }
+                    ?: throw IllegalStateException("Tidak dapat menulis hasil CSV")
+                val status = if (stopFlag) "dihentikan" else "selesai"
+                log("[CSV] Terjemahan $status. Cache: ${cache.size}; batch diproses: $batchesDone. Hasil: hasil_csv/game_messages.csv")
             } catch (e: Exception) { log("[CSV ERROR] ${e.message}") }
             finally { isRunning = false }
         }
