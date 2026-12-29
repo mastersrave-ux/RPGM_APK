@@ -1837,6 +1837,83 @@ class MainActivity : AppCompatActivity() {
         log("[MANUAL] $count baris kosong disamakan dengan ASLI.")
     }
 
+    // Pengisi manual mengikuti Python: Google Translate GTX, tidak bergantung API key Gemini.
+    private suspend fun googleTranslateManual(text: String): String? {
+        return withContext(Dispatchers.IO) {
+            val url = android.net.Uri.parse("https://translate.googleapis.com/translate_a/single")
+                .buildUpon()
+                .appendQueryParameter("client", "gtx")
+                .appendQueryParameter("sl", "auto")
+                .appendQueryParameter("tl", "id")
+                .appendQueryParameter("dt", "t")
+                .appendQueryParameter("q", text)
+                .build()
+                .toString()
+            val request = Request.Builder()
+                .url(url)
+                .header("User-Agent", "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120.0.0.0 Mobile Safari/537.36")
+                .get()
+                .build()
+            for (attempt in 1..4) {
+                if (stopFlag) return@withContext null
+                var httpCode = -1
+                val translated = try {
+                    client.newCall(request).execute().use { response ->
+                        httpCode = response.code
+                        if (response.code != 200) null
+                        else {
+                            val body = response.body?.string() ?: return@use null
+                            val data = JSONArray(body)
+                            val segments = data.optJSONArray(0) ?: return@use null
+                            buildString {
+                                for (i in 0 until segments.length()) {
+                                    val segment = segments.optJSONArray(i)
+                                    if (segment != null) append(segment.optString(0, ""))
+                                }
+                            }.ifBlank { null }
+                        }
+                    }
+                } catch (e: Exception) {
+                    log("[MANUAL] Gangguan koneksi: ${e.message ?: "tidak diketahui"} (percobaan $attempt/4)")
+                    null
+                }
+                if (!translated.isNullOrBlank()) return@withContext translated
+                if (stopFlag) return@withContext null
+                if (httpCode == 429) {
+                    log("[MANUAL] Google membatasi permintaan; jeda ${30 * attempt} detik.")
+                    delay(30_000L * attempt)
+                } else if (attempt < 4) {
+                    if (httpCode >= 0) log("[MANUAL] Google HTTP $httpCode; percobaan $attempt/4.")
+                    delay(5_000L)
+                }
+            }
+            null
+        }
+    }
+
+    private suspend fun translateManualSafely(source: String): String? {
+        val original = source.trim()
+        if (original.isEmpty()) return ""
+        kamus[original]?.let { return it }
+        kamus.entries.firstOrNull { it.key.equals(original, ignoreCase = true) }?.let { return it.value }
+        if (namaKarakter.any { it.equals(original, ignoreCase = true) }) return source
+
+        val (protected, tokens) = amankanKode(source)
+        val translated = googleTranslateManual(protected) ?: return null
+        if (!kodeLengkap(translated, tokens)) {
+            log("[MANUAL] Token RPG Maker berubah/hilang; teks asli dipertahankan.")
+            return null
+        }
+        val restored = pulihkanKode(translated, tokens).trim()
+        val expectedCodes = POLA_KODE_RPGM.findAll(source).map { it.value }.toList()
+        val actualCodes = POLA_KODE_RPGM.findAll(restored).map { it.value }.toList()
+        if (restored.isBlank() || expectedCodes != actualCodes) {
+            log("[MANUAL] Verifikasi kode gagal; teks asli dipertahankan.")
+            return null
+        }
+        return restored
+    }
+
     private fun mulaiIsiManual() {
         stopFlag = false
         if (isRunning || projectUri == null) return
@@ -1845,31 +1922,55 @@ class MainActivity : AppCompatActivity() {
             try {
                 val content = readTextFile("manual.txt")
                 if (content.isNullOrBlank()) { log("[!] manual.txt kosong/tidak ditemukan"); return@launch }
-                if (apiKeys.isEmpty()) loadKeysAndKamus()
-                if (apiKeys.isEmpty()) { log("[!] api_keys.txt belum ada atau kosong"); return@launch }
-                val lines = content.lines().toMutableList()
+                if (kamus.isEmpty() || namaKarakter.isEmpty()) loadKeysAndKamus()
+                val lines = content.removePrefix("\uFEFF").lines().toMutableList()
                 val pending = mutableListOf<Pair<Int, String>>()
-                var asli = ""
+                var original = ""
                 lines.forEachIndexed { index, line ->
                     when {
-                        line.startsWith("ASLI:") -> asli = line.removePrefix("ASLI:").trim()
-                        line.startsWith("ARTI:") && line.removePrefix("ARTI:").isBlank() && asli.isNotBlank() -> pending.add(index to asli)
+                        line.startsWith("ASLI:") -> original = line.removePrefix("ASLI:").trim()
+                        line.startsWith("ARTI:") -> {
+                            if (line.removePrefix("ARTI:").isBlank() && original.isNotBlank()) {
+                                pending.add(index to original)
+                            }
+                            original = ""
+                        }
                     }
                 }
                 if (pending.isEmpty()) { log("[MANUAL] Tidak ada kolom ARTI kosong."); return@launch }
+
                 val backup = "manual_backup_${System.currentTimeMillis()}.txt"
                 tulisTeksRoot(backup, content)
-                log("[MANUAL] Backup dibuat: $backup | antrean ${pending.size} teks")
-                pending.chunked(8).forEachIndexed { batchIndex, batch ->
-                    if (stopFlag) return@forEachIndexed
-                    val translated = translateBatch(batch.map { it.second to null })
-                    batch.zip(translated).forEach { (entry, result) -> if (result.isNotBlank()) lines[entry.first] = "ARTI: $result" }
-                    tulisTeksRoot("manual.txt", lines.joinToString("\n"))
-                    setProgress(min((batchIndex + 1) * 8, pending.size), pending.size, "manual.txt")
+                if (readTextFile(backup) != content) {
+                    throw IllegalStateException("Backup manual gagal diverifikasi; manual.txt tidak diubah.")
                 }
-                log("[MANUAL] Pengisian selesai.")
-            } catch (e: Exception) { log("[MANUAL ERROR] ${e.message}") }
-            finally { isRunning = false }
+                log("[MANUAL] Google Translate GTX | Backup terverifikasi: $backup | antrean ${pending.size} teks")
+
+                var completed = 0
+                var succeeded = 0
+                pending.forEachIndexed { index, entry ->
+                    if (stopFlag) return@forEachIndexed
+                    val translated = translateManualSafely(entry.second)
+                    if (!translated.isNullOrBlank()) {
+                        lines[entry.first] = "ARTI: $translated"
+                        succeeded++
+                    }
+                    completed++
+                    val current = lines.joinToString("\n")
+                    tulisTeksRoot("manual.txt", current)
+                    if (readTextFile("manual.txt") != current) {
+                        throw IllegalStateException("Verifikasi manual.txt gagal pada baris ${index + 1}; backup tersedia: $backup")
+                    }
+                    setProgress(completed, pending.size, "Isi manual: $completed/${pending.size}")
+                    if (!stopFlag && index < pending.lastIndex) delay(1_500L)
+                }
+                if (stopFlag) log("[MANUAL] Dihentikan. Hasil parsial tersimpan; berhasil $succeeded dari $completed.")
+                else log("[MANUAL] Selesai. Berhasil $succeeded dari ${pending.size}; yang gagal tetap kosong.")
+            } catch (e: Exception) {
+                log("[MANUAL ERROR] ${e.message ?: e.javaClass.simpleName}")
+            } finally {
+                isRunning = false
+            }
         }
     }
 
