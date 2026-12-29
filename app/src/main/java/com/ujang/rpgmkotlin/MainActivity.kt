@@ -544,97 +544,125 @@ class MainActivity : AppCompatActivity() {
             return null
         }
 
-        val model = MODELS[modelIndex]
-        val key = apiKeys[keyIndex]
-
-        val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent"
-
-        val bodyJson = JSONObject().apply {
-            put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(JSONObject().put("text", prompt)))))
-            put("safetySettings", JSONArray().apply {
-                listOf(
-                    "HARM_CATEGORY_HARASSMENT",
-                    "HARM_CATEGORY_HATE_SPEECH",
-                    "HARM_CATEGORY_SEXUALLY_EXPLICIT",
-                    "HARM_CATEGORY_DANGEROUS_CONTENT"
-                ).forEach {
-                    put(JSONObject().put("category", it).put("threshold", "BLOCK_NONE"))
-                }
-            })
-            if (modeJson) {
-                put("generationConfig", JSONObject().apply {
-                    put("responseMimeType", "application/json")
-                    put("responseSchema", JSONObject().apply {
-                        put("type", "ARRAY")
-                        put("items", JSONObject().put("type", "STRING"))
-                    })
-                })
-            }
-        }
-
-        val request = Request.Builder()
-            .url(url)
-            .addHeader("x-goog-api-key", key)
-            .post(bodyJson.toString().toRequestBody("application/json".toMediaType()))
-            .build()
-
         return withContext(Dispatchers.IO) {
-            try {
-                client.newCall(request).execute().use { response ->
-                    when (response.code) {
-                        200 -> {
-                            val body = response.body?.string() ?: return@use null
-                            val json = JSONObject(body)
-                            val candidates = json.optJSONArray("candidates") ?: return@use null
-                            if (candidates.length() == 0) return@use null
-                            val content = candidates.getJSONObject(0).optJSONObject("content") ?: return@use null
-                            val parts = content.optJSONArray("parts") ?: return@use null
-                            val sb = StringBuilder()
-                            for (i in 0 until parts.length()) {
-                                val p = parts.getJSONObject(i)
-                                if (!p.optBoolean("thought", false)) {
-                                    sb.append(p.optString("text", ""))
-                                }
-                            }
-                            delay(DELAY_MS)
-                            sb.toString().let { value -> if (value.isBlank()) null else value }
+            var transientRetries = 0
+            var keyAttempts = 0
+            val maxKeyAttempts = apiKeys.size * MODELS.size
+
+            while (keyAttempts < maxKeyAttempts) {
+                currentCoroutineContext().ensureActive()
+                val model = MODELS[modelIndex]
+                val key = apiKeys[keyIndex]
+                val bodyJson = JSONObject().apply {
+                    put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(JSONObject().put("text", prompt)))))
+                    put("safetySettings", JSONArray().apply {
+                        listOf(
+                            "HARM_CATEGORY_HARASSMENT",
+                            "HARM_CATEGORY_HATE_SPEECH",
+                            "HARM_CATEGORY_SEXUALLY_EXPLICIT",
+                            "HARM_CATEGORY_DANGEROUS_CONTENT"
+                        ).forEach {
+                            put(JSONObject().put("category", it).put("threshold", "BLOCK_NONE"))
                         }
-                        401, 403 -> {
-                            log("[Key ${keyIndex + 1}] Error ${response.code}, ganti key...")
-                            if (keyIndex + 1 < apiKeys.size) {
-                                keyIndex++
-                                return@use panggilGemini(prompt, modeJson) // retry
-                            } else if (modelIndex + 1 < MODELS.size) {
-                                modelIndex++
-                                keyIndex = 0
-                                log("[MODEL] Ganti ke ${MODELS[modelIndex]}")
-                                return@use panggilGemini(prompt, modeJson)
-                            }
-                            null
-                        }
-                        429 -> {
-                            log("[429] Limit, tunggu & ganti key...")
-                            delay(20000)
-                            if (keyIndex + 1 < apiKeys.size) {
-                                keyIndex++
-                                return@use panggilGemini(prompt, modeJson)
-                            } else if (modelIndex + 1 < MODELS.size) {
-                                modelIndex++
-                                keyIndex = 0
-                                return@use panggilGemini(prompt, modeJson)
-                            }
-                            null
-                        }
-                        else -> {
-                            log("[!] HTTP ${response.code}")
-                            null
-                        }
+                    })
+                    if (modeJson) {
+                        put("generationConfig", JSONObject().apply {
+                            put("responseMimeType", "application/json")
+                            put("responseSchema", JSONObject().apply {
+                                put("type", "ARRAY")
+                                put("items", JSONObject().put("type", "STRING"))
+                            })
+                        })
                     }
                 }
-            } catch (e: Exception) {
-                log("[!] Koneksi error: ${e.message}")
-                null
+                val request = Request.Builder()
+                    .url("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent")
+                    .addHeader("x-goog-api-key", key)
+                    .post(bodyJson.toString().toRequestBody("application/json".toMediaType()))
+                    .build()
+
+                try {
+                    client.newCall(request).execute().use { response ->
+                        when {
+                            response.code == 200 -> {
+                                val body = response.body?.string()
+                                if (body.isNullOrBlank()) {
+                                    log("[API] Respons kosong dari $model.")
+                                    return@withContext null
+                                }
+                                val json = JSONObject(body)
+                                val candidates = json.optJSONArray("candidates")
+                                val content = candidates?.optJSONObject(0)?.optJSONObject("content")
+                                val parts = content?.optJSONArray("parts")
+                                if (parts == null) {
+                                    val reason = candidates?.optJSONObject(0)?.optString("finishReason").orEmpty()
+                                    log("[API] Tidak ada teks hasil. Alasan: ${reason.ifBlank { "respons tidak lengkap" }}")
+                                    return@withContext null
+                                }
+                                val result = buildString {
+                                    for (i in 0 until parts.length()) {
+                                        val part = parts.optJSONObject(i) ?: continue
+                                        if (!part.optBoolean("thought", false)) append(part.optString("text", ""))
+                                    }
+                                }.trim()
+                                if (result.isBlank()) return@withContext null
+                                delay(DELAY_MS)
+                                return@withContext result
+                            }
+                            response.code == 401 || response.code == 403 -> {
+                                log("[Key ${keyIndex + 1}] HTTP ${response.code}; mencoba key berikutnya.")
+                                transientRetries = 0
+                            }
+                            response.code == 429 -> {
+                                log("[429] Batas penggunaan pada key ${keyIndex + 1}; menunggu 20 detik sebelum mencoba key/model lain.")
+                                delay(20_000)
+                                transientRetries = 0
+                            }
+                            response.code in 500..599 || response.code == 408 -> {
+                                if (transientRetries < 2) {
+                                    transientRetries++
+                                    val waitMs = 2000L * transientRetries
+                                    log("[API] Server sementara bermasalah (HTTP ${response.code}); percobaan ulang ${transientRetries}/2.")
+                                    delay(waitMs)
+                                    continue
+                                }
+                                log("[API] HTTP ${response.code} tetap gagal setelah percobaan ulang.")
+                                transientRetries = 0
+                            }
+                            else -> {
+                                val detail = response.body?.string()?.take(300).orEmpty()
+                                log("[API] HTTP ${response.code}: ${detail.ifBlank { "permintaan ditolak" }}")
+                                return@withContext null
+                            }
+                        }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (transientRetries < 2) {
+                        transientRetries++
+                        log("[API] Koneksi bermasalah; percobaan ulang ${transientRetries}/2: ${e.message}")
+                        delay(2000L * transientRetries)
+                        continue
+                    }
+                    log("[!] Koneksi gagal setelah percobaan ulang: ${e.message}")
+                    transientRetries = 0
+                }
+
+                // Rotasi key/model dilakukan secara iteratif agar tidak menumpuk pemanggilan rekursif.
+                keyAttempts++
+                if (keyIndex + 1 < apiKeys.size) {
+                    keyIndex++
+                } else if (modelIndex + 1 < MODELS.size) {
+                    modelIndex++
+                    keyIndex = 0
+                    log("[MODEL] Beralih ke ${MODELS[modelIndex]}")
+                } else {
+                    break
+                }
             }
+            log("[API] Semua key/model yang tersedia sudah dicoba.")
+            null
         }
     }
 
