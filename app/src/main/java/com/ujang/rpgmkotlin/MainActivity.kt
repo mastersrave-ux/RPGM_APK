@@ -1487,7 +1487,7 @@ class MainActivity : AppCompatActivity() {
                                         val text = Regex("""\\(.)""").replace(match.groupValues[3]) { it.groupValues[1] }
                                         cek(text, source, "$path (misi)")
                                     }
-                                } else if (" " in value && !Regex("""\\$|this\\.|\\);|\\.png|\\.ogg""").containsMatchIn(value)) {
+                                } else if (" " in value && !Regex("""\$|this\.|\);|\.png|\.ogg""").containsMatchIn(value)) {
                                     cek(value, source, path)
                                 }
                             }
