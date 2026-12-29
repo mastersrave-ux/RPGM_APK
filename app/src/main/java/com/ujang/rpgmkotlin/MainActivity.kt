@@ -922,13 +922,13 @@ class MainActivity : AppCompatActivity() {
             return
         }
         val hasilFolder = findOrCreateFolder("hasil") ?: return
-        val ckptFolder = findOrCreateFolder("temp_checkpoint")
-
+        val ckptFolder = findOrCreateFolder("temp_checkpoint") ?: run {
+            log("[!] Folder temp_checkpoint tidak bisa dibuat")
+            return
+        }
         val files = dataFolder.listFiles()
-            ?.filter { it.isFile && it.name?.endsWith(".json") == true }
-            ?.sortedBy { it.name }
-            ?: emptyList()
-
+            ?.filter { it.isFile && it.name?.endsWith(".json", true) == true }
+            ?.sortedBy { it.name } ?: emptyList()
         if (files.isEmpty()) {
             log("[!] Tidak ada file JSON di folder data/")
             return
@@ -936,69 +936,77 @@ class MainActivity : AppCompatActivity() {
 
         log("=== Mulai Translate | ${files.size} file | Model ${MODELS[modelIndex]} ===")
         log("Rasio: Widescreen ($lebarWajah / $lebarPolos)")
-
         var fileKe = 0
         for (file in files) {
             if (stopFlag) break
             fileKe++
             val name = file.name ?: continue
             setProgress(fileKe, files.size, "File: $name")
-
-            // Skip jika sudah ada di hasil
             if (hasilFolder.findFile(name) != null) {
                 log("[LEWATI] $name (sudah ada di hasil)")
                 continue
             }
 
-            log("\n[PROSES] $name")
-
-            val jsonText = contentResolver.openInputStream(file.uri)?.use {
-                BufferedReader(InputStreamReader(it, Charsets.UTF_8)).readText()
-            } ?: continue
-
-            val data = try {
-                JsonParser.parseString(jsonText)
-            } catch (e: Exception) {
-                log("[!] Gagal parse $name")
+            val checkpoint = ckptFolder.findFile(name)
+            val stateFile = ckptFolder.findFile("$name.state")
+            val jsonText = (checkpoint?.let { bacaFile(it) } ?: bacaFile(file))
+            if (jsonText.isNullOrBlank()) {
+                log("[!] Gagal membaca $name")
+                continue
+            }
+            val data = try { JsonParser.parseString(jsonText) }
+            catch (e: Exception) {
+                log("[!] Gagal parse $name: ${e.message}")
                 continue
             }
 
             val targets = kumpulkanSemuaTarget(name, data)
-            log("${targets.size} teks perlu diterjemahkan")
-
             if (targets.isEmpty()) {
-                // salin saja
                 writeJsonToHasil(hasilFolder, name, data)
+                checkpoint?.delete()
+                stateFile?.delete()
                 continue
             }
 
-            var idx = 0
+            val mulaiDari = stateFile?.let { bacaFile(it)?.trim()?.toIntOrNull() } ?: 0
+            var idx = mulaiDari.coerceIn(0, targets.size)
+            log("[PROSES] $name | ${targets.size} teks | lanjut dari $idx")
             while (idx < targets.size) {
                 if (stopFlag) break
                 val end = min(idx + UKURAN_BATCH, targets.size)
                 val batch = targets.subList(idx, end)
-                val items = batch.map { it.teks to it.lebar }
-
-                val hasilBatch = translateBatch(items)
-
-                batch.zip(hasilBatch).forEach { (target, hasil) ->
-                    target.apply(hasil)
-                }
-
-                // update konteks
-                konteks.addAll(hasilBatch.filter { it.isNotBlank() })
+                val translated = translateBatch(batch.map { it.teks to it.lebar })
+                batch.zip(translated).forEach { (target, result) -> target.apply(result) }
+                konteks.addAll(translated.filter { it.isNotBlank() })
                 while (konteks.size > JUMLAH_KONTEKS) konteks.removeAt(0)
-
                 idx = end
+
+                // Simpan data dan indeks setiap batch agar aman jika aplikasi ditutup.
+                writeJsonToHasil(ckptFolder, name, data)
+                val state = ckptFolder.findFile("$name.state")
+                    ?: ckptFolder.createFile("text/plain", "$name.state")
+                state?.let { contentResolver.openOutputStream(it.uri, "wt")?.use { out ->
+                    out.write(idx.toString().toByteArray(Charsets.UTF_8))
+                } }
                 setProgress(idx, targets.size, "$name • $idx/${targets.size}")
             }
 
+            if (stopFlag) {
+                log("[CHECKPOINT] $name tersimpan di temp_checkpoint pada teks $idx/${targets.size}")
+                break
+            }
             writeJsonToHasil(hasilFolder, name, data)
+            ckptFolder.findFile(name)?.delete()
+            ckptFolder.findFile("$name.state")?.delete()
             log("[SELESAI] $name")
         }
 
-        log("=== SEMUA PROSES SELESAI ===")
-        Toast.makeText(this@MainActivity, "Translate selesai", Toast.LENGTH_LONG).show()
+        if (stopFlag) {
+            log("=== Proses dihentikan. Jalankan lagi untuk melanjutkan dari checkpoint. ===")
+        } else {
+            log("=== SEMUA PROSES SELESAI ===")
+            Toast.makeText(this@MainActivity, "Translate selesai", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun writeJsonToHasil(folder: DocumentFile, name: String, data: JsonElement) {
