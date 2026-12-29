@@ -1813,27 +1813,72 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun mulaiResetManual() {
-        val content = readTextFile("manual.txt")
-        if (content == null) { log("[!] manual.txt tidak ditemukan"); return }
-        tulisTeksRoot("manual_backup.txt", content)
-        tulisTeksRoot("manual.txt", content.lines().joinToString("\n") { if (it.startsWith("ARTI:")) "ARTI: " else it })
-        log("[MANUAL] Semua ARTI dikosongkan. Backup: manual_backup.txt")
+        if (isRunning) return
+        isRunning = true
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    val content = readTextFile("manual.txt")
+                        ?: throw IllegalStateException("manual.txt tidak ditemukan atau tidak dapat dibaca.")
+                    val backupName = "manual_backup_${System.currentTimeMillis()}.txt"
+                    tulisTeksRoot(backupName, content)
+                    if (readTextFile(backupName) != content) {
+                        throw IllegalStateException("Backup manual gagal diverifikasi; isi manual.txt tetap aman.")
+                    }
+                    val updated = content.lines().joinToString("\n") {
+                        if (it.startsWith("ARTI:")) "ARTI: " else it
+                    }
+                    tulisTeksRoot("manual.txt", updated)
+                    if (readTextFile("manual.txt") != updated) {
+                        throw IllegalStateException("Verifikasi reset gagal. Pulihkan dari $backupName.")
+                    }
+                    log("[MANUAL] Semua ARTI dikosongkan. Backup terverifikasi: $backupName")
+                }
+            } catch (e: Exception) {
+                log("[MANUAL RESET ERROR] ${e.message ?: e.javaClass.simpleName}")
+            } finally {
+                isRunning = false
+            }
+        }
     }
 
     private fun mulaiSamakanManual() {
-        val content = readTextFile("manual.txt")
-        if (content == null) { log("[!] manual.txt tidak ditemukan"); return }
-        var asli = ""
-        var count = 0
-        val updated = content.lines().map { line ->
-            when {
-                line.startsWith("ASLI:") -> { asli = line.removePrefix("ASLI:").trim(); line }
-                line.startsWith("ARTI:") && line.removePrefix("ARTI:").isBlank() && asli.isNotBlank() -> { count++; "ARTI: $asli" }
-                else -> line
+        if (isRunning) return
+        isRunning = true
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    val content = readTextFile("manual.txt")
+                        ?: throw IllegalStateException("manual.txt tidak ditemukan atau tidak dapat dibaca.")
+                    var asli = ""
+                    var count = 0
+                    val updated = content.lines().map { line ->
+                        when {
+                            line.startsWith("ASLI:") -> { asli = line.removePrefix("ASLI:").trim(); line }
+                            line.startsWith("ARTI:") && line.removePrefix("ARTI:").isBlank() && asli.isNotBlank() -> {
+                                count++
+                                "ARTI: $asli"
+                            }
+                            else -> line
+                        }
+                    }.joinToString("\n")
+                    val backupName = "manual_backup_samakan_${System.currentTimeMillis()}.txt"
+                    tulisTeksRoot(backupName, content)
+                    if (readTextFile(backupName) != content) {
+                        throw IllegalStateException("Backup manual gagal diverifikasi; manual.txt tidak diubah.")
+                    }
+                    tulisTeksRoot("manual.txt", updated)
+                    if (readTextFile("manual.txt") != updated) {
+                        throw IllegalStateException("Verifikasi hasil gagal. Pulihkan dari $backupName.")
+                    }
+                    log("[MANUAL] $count baris kosong disamakan dengan ASLI. Backup: $backupName")
+                }
+            } catch (e: Exception) {
+                log("[MANUAL MATCH ERROR] ${e.message ?: e.javaClass.simpleName}")
+            } finally {
+                isRunning = false
             }
-        }.joinToString("\n")
-        tulisTeksRoot("manual.txt", updated)
-        log("[MANUAL] $count baris kosong disamakan dengan ASLI.")
+        }
     }
 
     // Pengisi manual mengikuti Python: Google Translate GTX, tidak bergantung API key Gemini.
