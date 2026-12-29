@@ -1227,9 +1227,7 @@ class MainActivity : AppCompatActivity() {
                     }
                     setProgress(index + 1, files.size, "Scan: $name")
                 }
-                val report = "=== LAPORAN SCAN TEKS BERPOTENSI INGGRIS ===
-" + hasil.joinToString("
-")
+                val report = "=== LAPORAN SCAN TEKS BERPOTENSI INGGRIS ===\n" + hasil.joinToString("\n")
                 simpanLaporan("laporan_scan_android.txt", report)
                 log("=== Scan selesai: ${hasil.size} baris kandidat ===")
                 Toast.makeText(this@MainActivity, "Scan selesai: ${hasil.size} temuan", Toast.LENGTH_LONG).show()
@@ -1321,10 +1319,7 @@ class MainActivity : AppCompatActivity() {
                     }
                     setProgress(index + 1, files.size, "Cari: $name")
                 }
-                simpanLaporan("hasil_pencarian.txt", "Kata kunci: $query
-
-" + hasil.joinToString("
-"))
+                simpanLaporan("hasil_pencarian.txt", "Kata kunci: $query\n\n" + hasil.joinToString("\n"))
                 log("Pencarian selesai: ${hasil.size} temuan")
             } finally {
                 isRunning = false
