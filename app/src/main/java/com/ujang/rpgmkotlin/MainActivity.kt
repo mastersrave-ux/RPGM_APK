@@ -1112,7 +1112,7 @@ class MainActivity : AppCompatActivity() {
         scope.launch {
             try {
                 withContext(Dispatchers.IO) {
-                val hasilFolder = findOrCreateFolder("hasil") ?: return@launch
+                val hasilFolder = findOrCreateFolder("hasil") ?: return@withContext
                 val files = hasilFolder.listFiles()
                     ?.filter { it.isFile && it.name?.endsWith(".json") == true }
                     ?: emptyList()
@@ -1155,10 +1155,10 @@ class MainActivity : AppCompatActivity() {
         scope.launch {
             try {
                 withContext(Dispatchers.IO) {
-                val manualContent = readTextFile("manual.txt")
-                if (manualContent.isNullOrBlank()) {
+                val manualContent = readTextFile("manual.txt").orEmpty()
+                if (manualContent.isBlank()) {
                     log("[!] manual.txt kosong / tidak ada")
-                    return@launch
+                    return@withContext
                 }
 
                 // Parse manual.txt sederhana
@@ -1185,7 +1185,7 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
 
-                val hasilFolder = findOrCreateFolder("hasil") ?: return@launch
+                val hasilFolder = findOrCreateFolder("hasil") ?: return@withContext
                 var totalPasang = 0
 
                 entries.forEach { (filename, map) ->
