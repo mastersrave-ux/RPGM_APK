@@ -1886,10 +1886,15 @@ class MainActivity : AppCompatActivity() {
                     translateSisaTexts(texts, cache)
                     if (targets.isNotEmpty()) {
                         val name = file.name ?: return@forEachIndexed
+                        // Periksa metadata sebelum readBytes agar file raksasa tidak lebih dulu memenuhi RAM.
+                        if (file.length() > 32L * 1024L * 1024L) {
+                            log("[MISI] Lewati $name: ukuran melebihi 32 MB.")
+                            return@forEachIndexed
+                        }
                         val originalBytes = contentResolver.openInputStream(file.uri)?.use { it.readBytes() }
                             ?: throw IllegalStateException("Gagal membaca file misi untuk backup: $name")
                         if (originalBytes.size > 32 * 1024 * 1024) {
-                            log("[MISI] Lewati $name: ukuran melebihi 32 MB.")
+                            log("[MISI] Lewati $name: ukuran aktual melebihi 32 MB.")
                             return@forEachIndexed
                         }
                         val existingBackup = file.parentFile?.findFile(name + ".bak_mission")
