@@ -1694,7 +1694,11 @@ class MainActivity : AppCompatActivity() {
         return result
     }
 
-    private fun copyTreeSaf(source: DocumentFile, destination: DocumentFile): Boolean {
+    private fun copyTreeSaf(source: DocumentFile, destination: DocumentFile, depth: Int = 0): Boolean {
+        if (depth >= 24) {
+            log("[NASKAH] Batas kedalaman folder backup tercapai.")
+            return false
+        }
         return try {
             val children = source.listFiles() ?: return false
             children.all { child ->
@@ -1703,7 +1707,7 @@ class MainActivity : AppCompatActivity() {
                     val folder = destination.findFile(name)?.takeIf { it.isDirectory }
                         ?: destination.createDirectory(name)
                         ?: return@all false
-                    copyTreeSaf(child, folder)
+                    copyTreeSaf(child, folder, depth + 1)
                 } else if (child.isFile) {
                     // Hindari menghabiskan RAM saat menyalin satu file skenario yang sangat besar.
                     if (child.length() > 64L * 1024L * 1024L) {
