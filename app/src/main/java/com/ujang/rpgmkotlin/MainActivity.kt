@@ -1298,7 +1298,7 @@ class MainActivity : AppCompatActivity() {
                     val files = mutableListOf<DocumentFile>()
                     semuaFile(root, files)
                     val output = mutableListOf<String>()
-                    val literal = Regex("""(["'])(.*?)(?<!\\)\\1""")
+                    val literal = Regex("""(["'])(.*?)(?<!\\)\1""")
                     var stringIndex = 0
                     val plugins = files.filter { it.name == "CNTL_TranslationOverride.js" }
                     if (plugins.isEmpty()) {
@@ -1321,7 +1321,7 @@ class MainActivity : AppCompatActivity() {
                             }
                         }
                     }
-                    simpanLaporan("teks_plugin.txt", output.joinToString("\\n"))
+                    simpanLaporan("teks_plugin.txt", output.joinToString("\n"))
                     log("[JS] Ekstraksi selesai: ${output.size} teks ditemukan.")
                 }
             } catch (e: Exception) {
