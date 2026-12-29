@@ -1901,9 +1901,15 @@ class MainActivity : AppCompatActivity() {
             val backup = root.findFile("game_messages.csv.asli")
             val target = root.findFile("game_messages.csv")
             if (backup == null || target == null) { log("[CSV] Backup asli tidak ditemukan."); return }
-            val bytes = contentResolver.openInputStream(backup.uri)?.use { it.readBytes() } ?: return
+            val bytes = contentResolver.openInputStream(backup.uri)?.use { it.readBytes() }
+                ?: throw IllegalStateException("Backup CSV tidak dapat dibaca.")
             contentResolver.openOutputStream(target.uri, "wt")?.use { it.write(bytes) }
-            log("[CSV] File asli berhasil dipulihkan.")
+                ?: throw IllegalStateException("Tidak dapat menulis CSV asli.")
+            val restored = contentResolver.openInputStream(target.uri)?.use { it.readBytes() }
+            if (restored == null || !restored.contentEquals(bytes)) {
+                throw IllegalStateException("Verifikasi pemulihan CSV gagal.")
+            }
+            log("[CSV] File asli berhasil dipulihkan dan diverifikasi.")
         } catch (e: Exception) { log("[CSV ERROR] ${e.message}") }
     }
 
