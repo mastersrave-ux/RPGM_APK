@@ -2466,16 +2466,41 @@ class MainActivity : AppCompatActivity() {
                     }
 
                     val replacement = replacements.single()
+                    if (replacement.length() > 32L * 1024 * 1024) {
+                        throw IllegalStateException("Font pengganti melebihi batas aman 32 MB.")
+                    }
                     val replacementBytes = contentResolver.openInputStream(replacement.uri)?.use { it.readBytes() }
                         ?: throw IllegalStateException("File font pengganti tidak dapat dibaca.")
                     if (replacementBytes.isEmpty()) throw IllegalStateException("File font pengganti kosong.")
+                    if (replacementBytes.size > 32 * 1024 * 1024) {
+                        throw IllegalStateException("Font pengganti melebihi batas aman 32 MB.")
+                    }
+
+                    // Batasi pemakaian RAM sebelum membaca semua font asli untuk verifikasi ZIP.
+                    val maxFontBytes = 32L * 1024 * 1024
+                    val maxTotalFontBytes = 64L * 1024 * 1024
+                    var totalFontBytes = 0L
+                    originals.forEach { original ->
+                        val size = original.length()
+                        if (size <= 0L || size > maxFontBytes) {
+                            throw IllegalStateException("Ukuran font asli tidak valid atau melebihi 32 MB: ${original.name}")
+                        }
+                        totalFontBytes += size
+                        if (totalFontBytes > maxTotalFontBytes) {
+                            throw IllegalStateException("Total font asli melebihi batas aman 64 MB. Font asli belum diubah.")
+                        }
+                    }
 
                     // Simpan isi font asli untuk membandingkan backup secara byte-per-byte.
                     val originalBytes = linkedMapOf<String, ByteArray>()
                     originals.forEachIndexed { index, original ->
                         val name = original.name ?: "font_${index + 1}.bin"
-                        originalBytes[name] = contentResolver.openInputStream(original.uri)?.use { it.readBytes() }
+                        val bytes = contentResolver.openInputStream(original.uri)?.use { it.readBytes() }
                             ?: throw IllegalStateException("Tidak dapat membaca font asli: $name")
+                        if (bytes.isEmpty() || bytes.size > maxFontBytes) {
+                            throw IllegalStateException("Ukuran font asli berubah/tidak valid: $name")
+                        }
+                        originalBytes[name] = bytes
                     }
 
                     var backupName = "Backup_Font_Game.zip"
@@ -2551,12 +2576,21 @@ class MainActivity : AppCompatActivity() {
                     }
 
                     // Hapus font asli hanya setelah backup dan seluruh file pengganti lolos verifikasi.
+                    var deletedCount = 0
+                    var deleteFailed = 0
                     originals.forEach { original ->
-                        if (!original.delete()) {
+                        if (original.delete()) {
+                            deletedCount++
+                        } else {
+                            deleteFailed++
                             log("[FONT] Peringatan: gagal menghapus font asli ${original.name}; backup ZIP dan hasil tetap tersedia.")
                         }
                     }
-                    log("[FONT] Selesai. ${originals.size} font pengganti disimpan di font/hasil/.")
+                    if (deleteFailed == 0) {
+                        log("[FONT] Selesai. ${originals.size} font pengganti disimpan; semua font asli berhasil dipindahkan ke backup.")
+                    } else {
+                        log("[FONT] Hasil pengganti siap untuk ${originals.size} font. ${deletedCount} font asli terhapus, ${deleteFailed} masih tertinggal; periksa folder fonts_game sebelum menjalankan ulang.")
+                    }
                     log("[FONT] Backup terverifikasi byte-per-byte: font/backup_7z/$backupName")
                     setProgress(originals.size, originals.size, "Penggantian font selesai")
                 }
