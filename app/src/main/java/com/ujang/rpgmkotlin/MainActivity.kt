@@ -1222,10 +1222,34 @@ class MainActivity : AppCompatActivity() {
 
 
     // ===================== SCAN, EKSTRAK JS, DAN CARI TEKS =====================
-    private fun semuaFile(folder: DocumentFile, output: MutableList<DocumentFile>) {
-        folder.listFiles()?.forEach { file ->
-            if (file.isDirectory) semuaFile(file, output)
-            else if (file.isFile) output.add(file)
+    private fun semuaFile(
+        folder: DocumentFile,
+        output: MutableList<DocumentFile>,
+        depth: Int = 0
+    ) {
+        if (depth >= 24 || output.size >= 12000) return
+        val folderDilewati = setOf(
+            ".git", "node_modules", "cache", "temp_checkpoint",
+            "hasil", "hasil_csv", "backup", "backup_7z", "build"
+        )
+        try {
+            folder.listFiles()?.forEach { file ->
+                if (output.size >= 12000) return
+                try {
+                    if (file.isDirectory) {
+                        val nama = file.name?.lowercase()
+                        if (nama != null && nama !in folderDilewati) {
+                            semuaFile(file, output, depth + 1)
+                        }
+                    } else if (file.isFile) {
+                        output.add(file)
+                    }
+                } catch (e: Exception) {
+                    log("[SCAN] Lewati item tidak dapat diakses: ${file.name}")
+                }
+            }
+        } catch (e: Exception) {
+            log("[SCAN] Gagal membuka folder: ${folder.name} - ${e.message}")
         }
     }
 
