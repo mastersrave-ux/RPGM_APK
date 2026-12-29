@@ -1835,7 +1835,7 @@ class MainActivity : AppCompatActivity() {
         stopFlag = false
         if (isRunning || projectUri == null) return
         isRunning = true
-        scope.launch {
+        scope.launch(Dispatchers.IO) {
             try {
                 val content = readTextFile("manual.txt")
                 if (content.isNullOrBlank()) { log("[!] manual.txt kosong/tidak ditemukan"); return@launch }
