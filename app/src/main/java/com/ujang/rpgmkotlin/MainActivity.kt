@@ -15,6 +15,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.setPadding
 import androidx.documentfile.provider.DocumentFile
+import com.google.android.material.tabs.TabLayout
 import com.google.gson.Gson
 import com.google.gson.JsonArray
 import com.google.gson.JsonElement
@@ -117,68 +118,137 @@ class MainActivity : AppCompatActivity() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(24)
+            setPadding(16)
+            setBackgroundColor(0xFFF4F6FA.toInt())
         }
 
-        // Header
+        // Header bergaya desktop Python Suite
         root.addView(TextView(this).apply {
-            text = "RPGM All-in-One Suite Kotlin"
-            textSize = 20f
-            setPadding(0, 0, 0, 16)
+            text = "RPG Maker MV/MZ All-in-One Suite"
+            textSize = 19f
+            setTextColor(0xFF1A237E.toInt())
+            setPadding(4, 8, 4, 2)
+            setTypeface(null, android.graphics.Typeface.BOLD)
+        })
+        root.addView(TextView(this).apply {
+            text = "JSON + Manual + Plugin JS + Teks Tersisa + CSV + Cari Teks"
+            textSize = 12f
+            setTextColor(0xFF546E7A.toInt())
+            setPadding(4, 0, 4, 10)
         })
 
-        // Tombol Pilih Folder
         btnPilihFolder = Button(this).apply {
-            text = "Pilih Folder Proyek"
+            text = "Pilih Folder Utama Game"
             setOnClickListener { openTreeLauncher.launch(null) }
         }
         root.addView(btnPilihFolder)
 
-        // Tombol aksi
-        val buttonRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
+        val tabs = TabLayout(this).apply {
+            tabMode = TabLayout.MODE_SCROLLABLE
+            setBackgroundColor(0xFFE8EAF6.toInt())
+        }
+        listOf("Translate JSON", "Pengisi manual.txt", "Scan & Plugin JS", "Teks Tersisa", "Translate CSV", "Cari Teks").forEach {
+            tabs.addTab(tabs.newTab().setText(it))
+        }
+        root.addView(tabs)
+
+        val pages = FrameLayout(this)
+        val pageViews = mutableListOf<ScrollView>()
+        fun makePage(): LinearLayout {
+            val body = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(10)
+            }
+            val scroll = ScrollView(this).apply {
+                addView(body)
+                visibility = if (pageViews.isEmpty()) android.view.View.VISIBLE else android.view.View.GONE
+            }
+            pageViews.add(scroll)
+            pages.addView(scroll, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            ))
+            return body
+        }
+        fun description(parent: LinearLayout, value: String) {
+            parent.addView(TextView(this).apply {
+                text = value
+                textSize = 13f
+                setTextColor(0xFF455A64.toInt())
+                setPadding(8, 8, 8, 12)
+            })
+        }
+        fun action(parent: LinearLayout, label: String, click: () -> Unit) {
+            parent.addView(Button(this).apply {
+                text = label
+                isAllCaps = false
+                setOnClickListener { click() }
+            }, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = 5 })
         }
 
-        btnTranslate = Button(this).apply {
-            text = "Mulai Translate"
-            setOnClickListener { mulaiTranslate() }
-        }
-        btnRapikan = Button(this).apply {
-            text = "Rapikan Baris"
-            setOnClickListener { mulaiRapikan() }
-        }
-        btnPasang = Button(this).apply {
-            text = "Pasang Manual"
-            setOnClickListener { mulaiPasangManual() }
-        }
-        btnStop = Button(this).apply {
-            text = "Hentikan"
-            setOnClickListener { stopFlag = true }
+        // Tab 1 — JSON
+        val jsonPage = makePage()
+        description(jsonPage, "Terjemahkan database RPG Maker MV/MZ. Kode kontrol RPG Maker dilindungi, dialog dirapikan sesuai ukuran layar, hasil disimpan ke folder hasil/.")
+        action(jsonPage, "Mulai Translate JSON") { mulaiTranslate() }
+        action(jsonPage, "Rapikan Baris di Folder hasil") { mulaiRapikan() }
+        action(jsonPage, "Pasang manual.txt ke hasil") { mulaiPasangManual() }
+
+        // Tab 2 — manual.txt
+        val manualPage = makePage()
+        description(manualPage, "Kelola terjemahan manual. File manual.txt dibaca dari folder utama proyek. Pengisian otomatis dan penyamaan baris gagal akan ditambahkan pada tahap porting modul manual.")
+        action(manualPage, "Pasang Isi manual.txt") { mulaiPasangManual() }
+        action(manualPage, "Buka petunjuk format manual.txt") {
+            AlertDialog.Builder(this).setTitle("Format manual.txt")
+                .setMessage("Setiap entri menggunakan format:\n### nomor | nama_file.json\nASLI: teks asli\nARTI: hasil terjemahan\n\nSimpan manual.txt di folder utama proyek, lalu tekan Pasang Isi manual.txt.")
+                .setPositiveButton("Mengerti", null).show()
         }
 
-        buttonRow.addView(btnTranslate)
-        buttonRow.addView(btnRapikan)
-        buttonRow.addView(btnPasang)
-        buttonRow.addView(btnStop)
-        root.addView(buttonRow)
+        // Tab 3 — Plugin JS
+        val jsPage = makePage()
+        description(jsPage, "Pindai teks Inggris dan ekstrak string dari plugin JavaScript. Hasil ekstraksi disimpan sebagai teks_plugin.txt. Impor kembali dengan backup otomatis akan dilengkapi pada tahap berikutnya.")
+        action(jsPage, "Scan Sisa Inggris") { mulaiScanSisa() }
+        action(jsPage, "Ekstrak Plugin JS → teks_plugin.txt") { mulaiEkstrakPluginJs() }
 
-        // Fitur tambahan: pemindaian dan pencarian proyek
-        val toolsRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        toolsRow.addView(Button(this).apply {
-            text = "Scan Sisa Inggris"
-            setOnClickListener { mulaiScanSisa() }
-        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        toolsRow.addView(Button(this).apply {
-            text = "Ekstrak Plugin JS"
-            setOnClickListener { mulaiEkstrakPluginJs() }
-        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        toolsRow.addView(Button(this).apply {
-            text = "Cari Teks"
-            setOnClickListener { dialogCariTeks() }
-        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        root.addView(toolsRow)
+        // Tab 4 — Teks tersisa
+        val sisaPage = makePage()
+        description(sisaPage, "Pemeriksaan teks yang belum diterjemahkan di file game. Hasil scan disimpan sebagai laporan_scan_android.txt.")
+        action(sisaPage, "Scan Sisa Teks Inggris") { mulaiScanSisa() }
+        action(sisaPage, "Cari Teks di Seluruh Proyek") { dialogCariTeks() }
 
-        // Progress
+        // Tab 5 — CSV
+        val csvPage = makePage()
+        description(csvPage, "Modul CSV untuk menerjemahkan file tabel game akan memakai mesin terjemahan dan perlindungan teks yang sama. Modul ini belum diaktifkan agar data CSV asli tidak berubah sebelum parser dan backup selesai diuji.")
+        action(csvPage, "Pilih folder proyek") { openTreeLauncher.launch(null) }
+
+        // Tab 6 — Cari teks
+        val cariPage = makePage()
+        description(cariPage, "Cari kata atau kalimat pada file JSON, JS, CSV, TXT, dan HTML. Hasil disimpan ke hasil_pencarian.txt.")
+        action(cariPage, "Mulai Cari Teks") { dialogCariTeks() }
+
+        tabs.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
+            override fun onTabSelected(tab: TabLayout.Tab) {
+                pageViews.forEachIndexed { index, view ->
+                    view.visibility = if (index == tab.position) android.view.View.VISIBLE else android.view.View.GONE
+                }
+            }
+            override fun onTabUnselected(tab: TabLayout.Tab) {}
+            override fun onTabReselected(tab: TabLayout.Tab) {}
+        })
+
+        root.addView(pages, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
+        ))
+
+        val processTitle = TextView(this).apply {
+            text = "Proses"
+            textSize = 13f
+            setTextColor(0xFF1A237E.toInt())
+            setTypeface(null, android.graphics.Typeface.BOLD)
+        }
+        root.addView(processTitle)
         progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 100
             progress = 0
@@ -186,33 +256,37 @@ class MainActivity : AppCompatActivity() {
         root.addView(progressBar)
 
         statusText = TextView(this).apply {
-            text = "Siap • Pilih Folder Proyek dulu"
-            setPadding(0, 8, 0, 8)
+            text = "Siap • Pilih Folder Utama Game"
+            textSize = 12f
+            setTextColor(0xFF37474F.toInt())
+            setPadding(2, 6, 2, 6)
         }
         root.addView(statusText)
 
-        // Log
+        root.addView(TextView(this).apply {
+            text = "Log Aktivitas & Progres"
+            textSize = 13f
+            setTextColor(0xFF1A237E.toInt())
+            setTypeface(null, android.graphics.Typeface.BOLD)
+        })
         logBox = TextView(this).apply {
-            textSize = 12f
+            textSize = 11f
             setPadding(8)
             setBackgroundColor(0xFF1E1E1E.toInt())
             setTextColor(0xFFEEEEEE.toInt())
         }
-        val scroll = ScrollView(this).apply {
+        val logScroll = ScrollView(this).apply {
             addView(logBox)
             layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                0,
-                1f
+                LinearLayout.LayoutParams.MATCH_PARENT, 150
             )
         }
-        root.addView(scroll)
-
+        root.addView(logScroll)
         setContentView(root)
 
-        // Coba load URI terakhir (opsional, bisa ditambah SharedPreferences nanti)
-        log("=== RPGM All-in-One Suite Kotlin siap ===")
-        log("Default rasio: Widescreen (62/76)")
+        log("=== RPG Maker MV/MZ All-in-One Suite v2.7 Android ===")
+        log("Pilih tab modul, pilih folder game, lalu jalankan tombol proses.")
+        log("Modul Pengganti Font tidak disertakan sesuai spesifikasi.")
     }
 
     // ===================== HELPER FILE (SAF) =====================
