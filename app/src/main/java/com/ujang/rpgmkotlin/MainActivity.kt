@@ -33,9 +33,6 @@ import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
-import java.util.zip.ZipEntry
-import java.util.zip.ZipInputStream
-import java.util.zip.ZipOutputStream
 import kotlin.math.min
 
 class MainActivity : AppCompatActivity() {
@@ -142,7 +139,7 @@ class MainActivity : AppCompatActivity() {
             setTypeface(null, android.graphics.Typeface.BOLD)
         })
         root.addView(TextView(this).apply {
-            text = "JSON + Manual + Plugin JS + Teks Tersisa + CSV + Cari Teks + Font"
+            text = "JSON + Manual + Plugin JS + Teks Tersisa + CSV + Cari Teks"
             textSize = 12f
             setTextColor(0xFF546E7A.toInt())
             setPadding(4, 0, 4, 10)
@@ -158,7 +155,7 @@ class MainActivity : AppCompatActivity() {
             tabMode = TabLayout.MODE_SCROLLABLE
             setBackgroundColor(0xFFE8EAF6.toInt())
         }
-        listOf("1. Translate JSON", "2. Scan & Plugin JS", "3. Teks Tersisa", "4. Translate CSV", "5. Cari Teks", "6. Pengganti Font").forEach {
+        listOf("1. Translate JSON", "2. Scan & Plugin JS", "3. Teks Tersisa", "4. Translate CSV", "5. Cari Teks").forEach {
             tabs.addTab(tabs.newTab().setText(it))
         }
         root.addView(tabs)
@@ -269,10 +266,6 @@ class MainActivity : AppCompatActivity() {
         description(cariPage, "Cari kata atau kalimat pada file JSON, JS, CSV, TXT, dan HTML. Hasil disimpan ke hasil_pencarian.txt.")
         action(cariPage, "Mulai Cari Teks") { dialogCariTeks() }
 
-        // Tab 6 — Pengganti Font (mengikuti alur aman Python v2.9)
-        val fontPage = makePage()
-        description(fontPage, "Ganti semua font game dengan satu font baru. Siapkan font/fonts_game/ (font asli) dan font/font_baru/ (satu file .ttf, .otf, .woff, atau .woff2). Font asli akan diarsipkan ke ZIP dan baru dihapus setelah backup diverifikasi. Hasil font pengganti disimpan di font/hasil/.")
-        action(fontPage, "Jalankan Ganti Font + Backup ZIP") { mulaiGantiFont() }
 
         tabs.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
             override fun onTabSelected(tab: TabLayout.Tab) {
@@ -2720,182 +2713,6 @@ class MainActivity : AppCompatActivity() {
                 log("[CSV ERROR] ${e.message ?: e.javaClass.simpleName}")
             } finally {
                 isRunning = false
-            }
-        }
-    }
-
-    private fun mulaiGantiFont() {
-        if (isRunning || projectUri == null) {
-            log("[FONT] Pilih folder proyek terlebih dahulu atau tunggu proses lain selesai.")
-            return
-        }
-        isRunning = true
-        stopFlag = false
-        scope.launch {
-            try {
-                withContext(Dispatchers.IO) {
-                    val project = getProjectRoot() ?: throw IllegalStateException("Folder proyek tidak dapat dibuka.")
-                    val fontRoot = project.findFile("font")?.takeIf { it.isDirectory } ?: project
-                    fun folder(parent: DocumentFile, name: String): DocumentFile? =
-                        parent.findFile(name)?.takeIf { it.isDirectory } ?: parent.createDirectory(name)
-
-                    val originalDir = folder(fontRoot, "fonts_game")
-                        ?: throw IllegalStateException("Gagal membuka/membuat folder fonts_game.")
-                    val replacementDir = folder(fontRoot, "font_baru")
-                        ?: throw IllegalStateException("Gagal membuka/membuat folder font_baru.")
-                    val resultDir = folder(fontRoot, "hasil")
-                        ?: throw IllegalStateException("Gagal membuka/membuat folder hasil.")
-                    val backupDir = folder(fontRoot, "backup_7z")
-                        ?: throw IllegalStateException("Gagal membuka/membuat folder backup_7z.")
-
-                    val extensions = listOf(".ttf", ".otf", ".woff", ".woff2")
-                    val originals = originalDir.listFiles().filter { file ->
-                        file.isFile && (file.name ?: "").lowercase().let { name -> extensions.any { name.endsWith(it) } }
-                    }.sortedBy { it.name ?: "" }
-                    val replacements = replacementDir.listFiles().filter { file ->
-                        file.isFile && (file.name ?: "").lowercase().let { name -> extensions.any { name.endsWith(it) } }
-                    }.sortedBy { it.name ?: "" }
-                    if (originals.isEmpty()) {
-                        throw IllegalStateException("Tidak ada font asli di fonts_game/. Letakkan font game (.ttf, .otf, .woff, atau .woff2) terlebih dahulu.")
-                    }
-                    if (replacements.size != 1) {
-                        throw IllegalStateException("Folder font_baru/ harus berisi tepat satu file font pengganti. Saat ini ditemukan: ${replacements.size}. File asli belum diubah.")
-                    }
-
-                    val replacement = replacements.single()
-                    if (replacement.length() > 32L * 1024 * 1024) {
-                        throw IllegalStateException("Font pengganti melebihi batas aman 32 MB.")
-                    }
-                    val replacementBytes = contentResolver.openInputStream(replacement.uri)?.use { it.readBytes() }
-                        ?: throw IllegalStateException("File font pengganti tidak dapat dibaca.")
-                    if (replacementBytes.isEmpty()) throw IllegalStateException("File font pengganti kosong.")
-                    if (replacementBytes.size > 32 * 1024 * 1024) {
-                        throw IllegalStateException("Font pengganti melebihi batas aman 32 MB.")
-                    }
-
-                    // Batasi pemakaian RAM sebelum membaca semua font asli untuk verifikasi ZIP.
-                    val maxFontBytes = 32L * 1024 * 1024
-                    val maxTotalFontBytes = 64L * 1024 * 1024
-                    var totalFontBytes = 0L
-                    originals.forEach { original ->
-                        val size = original.length()
-                        if (size <= 0L || size > maxFontBytes) {
-                            throw IllegalStateException("Ukuran font asli tidak valid atau melebihi 32 MB: ${original.name}")
-                        }
-                        totalFontBytes += size
-                        if (totalFontBytes > maxTotalFontBytes) {
-                            throw IllegalStateException("Total font asli melebihi batas aman 64 MB. Font asli belum diubah.")
-                        }
-                    }
-
-                    // Simpan isi font asli untuk membandingkan backup secara byte-per-byte.
-                    val originalBytes = linkedMapOf<String, ByteArray>()
-                    originals.forEachIndexed { index, original ->
-                        val name = original.name ?: "font_${index + 1}.bin"
-                        val bytes = contentResolver.openInputStream(original.uri)?.use { it.readBytes() }
-                            ?: throw IllegalStateException("Tidak dapat membaca font asli: $name")
-                        if (bytes.isEmpty() || bytes.size > maxFontBytes) {
-                            throw IllegalStateException("Ukuran font asli berubah/tidak valid: $name")
-                        }
-                        originalBytes[name] = bytes
-                    }
-
-                    var backupName = "Backup_Font_Game.zip"
-                    var suffix = 2
-                    while (backupDir.findFile(backupName) != null) {
-                        backupName = "Backup_Font_Game_${suffix}.zip"
-                        suffix++
-                    }
-                    val zipFile = backupDir.createFile("application/zip", backupName)
-                        ?: throw IllegalStateException("Gagal membuat arsip backup ZIP.")
-                    try {
-                        contentResolver.openOutputStream(zipFile.uri, "w")?.use { raw ->
-                            ZipOutputStream(raw).use { zip ->
-                                originalBytes.forEach { (name, bytes) ->
-                                    zip.putNextEntry(ZipEntry(name))
-                                    zip.write(bytes)
-                                    zip.closeEntry()
-                                }
-                            }
-                        } ?: throw IllegalStateException("Output ZIP tidak tersedia.")
-                    } catch (e: Exception) {
-                        zipFile.delete()
-                        throw e
-                    }
-
-                    // Pastikan semua isi arsip sama persis dengan font asli sebelum menyiapkan penggantinya.
-                    val verifiedEntries = linkedMapOf<String, ByteArray>()
-                    try {
-                        contentResolver.openInputStream(zipFile.uri)?.use { raw ->
-                            ZipInputStream(raw).use { zip ->
-                                while (true) {
-                                    val entry = zip.nextEntry ?: break
-                                    if (!entry.isDirectory) verifiedEntries[entry.name] = zip.readBytes()
-                                    zip.closeEntry()
-                                }
-                            }
-                        } ?: throw IllegalStateException("Backup ZIP tidak dapat dibaca.")
-                    } catch (e: Exception) {
-                        zipFile.delete()
-                        throw IllegalStateException("Verifikasi backup ZIP gagal: ${e.message}")
-                    }
-                    val backupValid = verifiedEntries.size == originalBytes.size &&
-                        originalBytes.all { (name, bytes) -> verifiedEntries[name]?.contentEquals(bytes) == true }
-                    if (!backupValid) {
-                        zipFile.delete()
-                        throw IllegalStateException("Verifikasi isi backup ZIP gagal. Font asli tetap dipertahankan.")
-                    }
-
-                    // Buat dan verifikasi seluruh file hasil. Font asli belum disentuh pada tahap ini.
-                    val createdResults = mutableListOf<DocumentFile>()
-                    try {
-                        originals.forEachIndexed { index, original ->
-                            val name = original.name ?: throw IllegalStateException("Nama file font asli tidak valid.")
-                            val oldResult = resultDir.findFile(name)
-                            if (oldResult != null && !oldResult.delete()) {
-                                throw IllegalStateException("Tidak dapat mengganti file hasil lama: $name")
-                            }
-                            val target = resultDir.createFile("application/octet-stream", name)
-                                ?: throw IllegalStateException("Gagal membuat hasil font: $name")
-                            createdResults.add(target)
-                            contentResolver.openOutputStream(target.uri, "w")?.use { it.write(replacementBytes) }
-                                ?: throw IllegalStateException("Gagal menulis hasil font: $name")
-                            val check = contentResolver.openInputStream(target.uri)?.use { it.readBytes() }
-                                ?: throw IllegalStateException("Gagal memverifikasi hasil font: $name")
-                            if (!check.contentEquals(replacementBytes)) {
-                                throw IllegalStateException("Verifikasi hasil font gagal: $name")
-                            }
-                            setProgress(index + 1, originals.size, "Menyiapkan font: $name")
-                        }
-                    } catch (e: Exception) {
-                        createdResults.forEach { it.delete() }
-                        throw e
-                    }
-
-                    // Hapus font asli hanya setelah backup dan seluruh file pengganti lolos verifikasi.
-                    var deletedCount = 0
-                    var deleteFailed = 0
-                    originals.forEach { original ->
-                        if (original.delete()) {
-                            deletedCount++
-                        } else {
-                            deleteFailed++
-                            log("[FONT] Peringatan: gagal menghapus font asli ${original.name}; backup ZIP dan hasil tetap tersedia.")
-                        }
-                    }
-                    if (deleteFailed == 0) {
-                        log("[FONT] Selesai. ${originals.size} font pengganti disimpan; semua font asli berhasil dipindahkan ke backup.")
-                    } else {
-                        log("[FONT] Hasil pengganti siap untuk ${originals.size} font. ${deletedCount} font asli terhapus, ${deleteFailed} masih tertinggal; periksa folder fonts_game sebelum menjalankan ulang.")
-                    }
-                    log("[FONT] Backup terverifikasi byte-per-byte: font/backup_7z/$backupName")
-                    setProgress(originals.size, originals.size, "Penggantian font selesai")
-                }
-            } catch (e: Exception) {
-                log("[FONT] Gagal: ${e.message ?: e.javaClass.simpleName}")
-            } finally {
-                isRunning = false
-                setProgress(0, 0, "Siap")
             }
         }
     }
