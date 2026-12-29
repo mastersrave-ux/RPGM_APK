@@ -1875,10 +1875,11 @@ class MainActivity : AppCompatActivity() {
                             log("[MISI] Lewati $name: ukuran melebihi 32 MB.")
                             return@forEachIndexed
                         }
-                        val backup = file.parentFile?.findFile(name + ".bak_mission")
+                        val existingBackup = file.parentFile?.findFile(name + ".bak_mission")
+                        val backup = existingBackup
                             ?: file.parentFile?.createFile("application/json", name + ".bak_mission")
                             ?: throw IllegalStateException("Gagal membuat backup misi: $name")
-                        if (backup.length() == 0L) {
+                        if (existingBackup == null) {
                             val backupWritten = contentResolver.openOutputStream(backup.uri, "wt")?.use {
                                 it.write(originalBytes)
                                 it.flush()
@@ -1888,8 +1889,14 @@ class MainActivity : AppCompatActivity() {
                             if (backupCheck == null || !backupCheck.contentEquals(originalBytes)) {
                                 throw IllegalStateException("Backup misi gagal diverifikasi; file asli tidak diubah: $name")
                             }
-                        } else if (contentResolver.openInputStream(backup.uri)?.use { it.readBytes() } == null) {
-                            throw IllegalStateException("Backup misi lama tidak dapat dibaca; file tidak diubah: $name")
+                        } else {
+                            if (backup.length() <= 0L || backup.length() > 32L * 1024L * 1024L) {
+                                throw IllegalStateException("Backup misi lama kosong atau melebihi 32 MB; tidak ditimpa: $name")
+                            }
+                            val backupCheck = contentResolver.openInputStream(backup.uri)?.use { it.readBytes() }
+                            if (backupCheck == null || backupCheck.isEmpty() || backupCheck.size > 32 * 1024 * 1024) {
+                                throw IllegalStateException("Backup misi lama tidak dapat diverifikasi; tidak ditimpa: $name")
+                            }
                         }
                         targets.forEach { it.apply(translateMissionValue(it.text, cache)) }
                         val updatedBytes = gson.toJson(json).toByteArray(Charsets.UTF_8)
