@@ -1869,14 +1869,28 @@ class MainActivity : AppCompatActivity() {
             .setNegativeButton("Batal", null)
             .setPositiveButton("Pasang") { _, _ ->
                 try {
-                    val backup = root.findFile("game_messages.csv.asli") ?: root.createFile("text/csv", "game_messages.csv.asli")
-                    if (backup != null && bacaFile(backup) == null) {
-                        val bytes = contentResolver.openInputStream(target.uri)?.use { it.readBytes() }
-                        if (bytes != null) contentResolver.openOutputStream(backup.uri)?.use { it.write(bytes) }
+                    val sourceBytes = contentResolver.openInputStream(source.uri)?.use { it.readBytes() }
+                        ?: throw IllegalStateException("Hasil CSV tidak dapat dibaca.")
+                    val originalBytes = contentResolver.openInputStream(target.uri)?.use { it.readBytes() }
+                        ?: throw IllegalStateException("CSV asli tidak dapat dibaca.")
+                    val existingBackup = root.findFile("game_messages.csv.asli")
+                    val backup = existingBackup ?: root.createFile("text/csv", "game_messages.csv.asli")
+                        ?: throw IllegalStateException("Tidak dapat membuat backup CSV.")
+                    if (existingBackup == null) {
+                        contentResolver.openOutputStream(backup.uri, "wt")?.use { it.write(originalBytes) }
+                            ?: throw IllegalStateException("Gagal menulis backup CSV.")
                     }
-                    val bytes = contentResolver.openInputStream(source.uri)?.use { it.readBytes() }
-                    if (bytes != null) contentResolver.openOutputStream(target.uri, "wt")?.use { it.write(bytes) }
-                    log("[CSV] Hasil dipasang. Backup: game_messages.csv.asli")
+                    val verifiedBackup = contentResolver.openInputStream(backup.uri)?.use { it.readBytes() }
+                    if (verifiedBackup == null || !verifiedBackup.contentEquals(originalBytes)) {
+                        throw IllegalStateException("Verifikasi backup gagal. CSV asli tidak diubah.")
+                    }
+                    contentResolver.openOutputStream(target.uri, "wt")?.use { it.write(sourceBytes) }
+                        ?: throw IllegalStateException("Gagal memasang hasil CSV.")
+                    val installed = contentResolver.openInputStream(target.uri)?.use { it.readBytes() }
+                    if (installed == null || !installed.contentEquals(sourceBytes)) {
+                        throw IllegalStateException("Verifikasi hasil pemasangan gagal.")
+                    }
+                    log("[CSV] Hasil terpasang dan terverifikasi. Backup: game_messages.csv.asli")
                 } catch (e: Exception) { log("[CSV ERROR] ${e.message}") }
             }.show()
     }
