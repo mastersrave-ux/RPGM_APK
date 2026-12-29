@@ -581,59 +581,59 @@ class MainActivity : AppCompatActivity() {
                     .post(bodyJson.toString().toRequestBody("application/json".toMediaType()))
                     .build()
 
+                var retrySameKey = false
                 try {
-                    client.newCall(request).execute().use { response ->
-                        when {
-                            response.code == 200 -> {
-                                val body = response.body?.string()
-                                if (body.isNullOrBlank()) {
-                                    log("[API] Respons kosong dari $model.")
-                                    return@withContext null
-                                }
-                                val json = JSONObject(body)
-                                val candidates = json.optJSONArray("candidates")
-                                val content = candidates?.optJSONObject(0)?.optJSONObject("content")
-                                val parts = content?.optJSONArray("parts")
-                                if (parts == null) {
-                                    val reason = candidates?.optJSONObject(0)?.optString("finishReason").orEmpty()
-                                    log("[API] Tidak ada teks hasil. Alasan: ${reason.ifBlank { "respons tidak lengkap" }}")
-                                    return@withContext null
-                                }
-                                val result = buildString {
-                                    for (i in 0 until parts.length()) {
-                                        val part = parts.optJSONObject(i) ?: continue
-                                        if (!part.optBoolean("thought", false)) append(part.optString("text", ""))
-                                    }
-                                }.trim()
-                                if (result.isBlank()) return@withContext null
-                                delay(DELAY_MS)
-                                return@withContext result
-                            }
-                            response.code == 401 || response.code == 403 -> {
-                                log("[Key ${keyIndex + 1}] HTTP ${response.code}; mencoba key berikutnya.")
-                                transientRetries = 0
-                            }
-                            response.code == 429 -> {
-                                log("[429] Batas penggunaan pada key ${keyIndex + 1}; menunggu 20 detik sebelum mencoba key/model lain.")
-                                delay(20_000)
-                                transientRetries = 0
-                            }
-                            response.code in 500..599 || response.code == 408 -> {
-                                if (transientRetries < 2) {
-                                    transientRetries++
-                                    val waitMs = 2000L * transientRetries
-                                    log("[API] Server sementara bermasalah (HTTP ${response.code}); percobaan ulang ${transientRetries}/2.")
-                                    delay(waitMs)
-                                    continue
-                                }
-                                log("[API] HTTP ${response.code} tetap gagal setelah percobaan ulang.")
-                                transientRetries = 0
-                            }
-                            else -> {
-                                val detail = response.body?.string()?.take(300).orEmpty()
-                                log("[API] HTTP ${response.code}: ${detail.ifBlank { "permintaan ditolak" }}")
+                    val (httpCode, responseBody) = client.newCall(request).execute().use { response ->
+                        response.code to response.body?.string().orEmpty()
+                    }
+                    when {
+                        httpCode == 200 -> {
+                            if (responseBody.isBlank()) {
+                                log("[API] Respons kosong dari $model.")
                                 return@withContext null
                             }
+                            val json = JSONObject(responseBody)
+                            val candidates = json.optJSONArray("candidates")
+                            val content = candidates?.optJSONObject(0)?.optJSONObject("content")
+                            val parts = content?.optJSONArray("parts")
+                            if (parts == null) {
+                                val reason = candidates?.optJSONObject(0)?.optString("finishReason").orEmpty()
+                                log("[API] Tidak ada teks hasil. Alasan: ${reason.ifBlank { "respons tidak lengkap" }}")
+                                return@withContext null
+                            }
+                            val result = buildString {
+                                for (i in 0 until parts.length()) {
+                                    val part = parts.optJSONObject(i) ?: continue
+                                    if (!part.optBoolean("thought", false)) append(part.optString("text", ""))
+                                }
+                            }.trim()
+                            if (result.isBlank()) return@withContext null
+                            delay(DELAY_MS)
+                            return@withContext result
+                        }
+                        httpCode == 401 || httpCode == 403 -> {
+                            log("[Key ${keyIndex + 1}] HTTP $httpCode; mencoba key berikutnya.")
+                            transientRetries = 0
+                        }
+                        httpCode == 429 -> {
+                            log("[429] Batas penggunaan pada key ${keyIndex + 1}; menunggu 20 detik sebelum mencoba key/model lain.")
+                            delay(20_000)
+                            transientRetries = 0
+                        }
+                        httpCode in 500..599 || httpCode == 408 -> {
+                            if (transientRetries < 2) {
+                                transientRetries++
+                                log("[API] Server sementara bermasalah (HTTP $httpCode); percobaan ulang ${transientRetries}/2.")
+                                delay(2000L * transientRetries)
+                                retrySameKey = true
+                            } else {
+                                log("[API] HTTP $httpCode tetap gagal setelah percobaan ulang.")
+                                transientRetries = 0
+                            }
+                        }
+                        else -> {
+                            log("[API] HTTP $httpCode: ${responseBody.take(300).ifBlank { "permintaan ditolak" }}")
+                            return@withContext null
                         }
                     }
                 } catch (e: CancellationException) {
@@ -643,11 +643,13 @@ class MainActivity : AppCompatActivity() {
                         transientRetries++
                         log("[API] Koneksi bermasalah; percobaan ulang ${transientRetries}/2: ${e.message}")
                         delay(2000L * transientRetries)
-                        continue
+                        retrySameKey = true
+                    } else {
+                        log("[!] Koneksi gagal setelah percobaan ulang: ${e.message}")
+                        transientRetries = 0
                     }
-                    log("[!] Koneksi gagal setelah percobaan ulang: ${e.message}")
-                    transientRetries = 0
                 }
+                if (retrySameKey) continue
 
                 // Rotasi key/model dilakukan secara iteratif agar tidak menumpuk pemanggilan rekursif.
                 keyAttempts++
