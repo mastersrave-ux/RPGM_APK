@@ -1818,27 +1818,33 @@ class MainActivity : AppCompatActivity() {
         isRunning = true
         scope.launch {
             try {
-                if (apiKeys.isEmpty()) loadKeysAndKamus()
+                if (apiKeys.isEmpty()) withContext(Dispatchers.IO) { loadKeysAndKamus() }
                 if (apiKeys.isEmpty()) { log("[!] api_keys.txt belum ada atau kosong"); return@launch }
-                val source = readTextFile("teks_plugin.txt")
+                val source = withContext(Dispatchers.IO) { readTextFile("teks_plugin.txt") }
                 if (source.isNullOrBlank()) { log("[!] teks_plugin.txt tidak ditemukan"); return@launch }
-                val entries = source.lines().mapNotNull { line ->
+                val entries = source.lineSequence().mapNotNull { line ->
                     val p = line.split(" ||| ", limit = 2)
                     if (p.size == 2 && p[0].startsWith("TX_")) p[0] to p[1] else null
-                }
+                }.toList()
+                if (entries.isEmpty()) { log("[!] Tidak ada entri TX_ yang dapat diterjemahkan."); return@launch }
                 val output = entries.toMutableList()
                 entries.chunked(10).forEachIndexed { index, batch ->
                     if (stopFlag) return@forEachIndexed
                     val results = translateBatch(batch.map { it.second to null })
                     batch.forEachIndexed { i, pair ->
                         val at = output.indexOfFirst { it.first == pair.first }
-                        if (at >= 0 && results[i].isNotBlank()) output[at] = pair.first to results[i]
+                        if (at >= 0 && i < results.size && results[i].isNotBlank()) {
+                            output[at] = pair.first to results[i]
+                        }
                     }
-                    tulisTeksRoot("teks_plugin.txt", output.joinToString("\n") { "${it.first} ||| ${it.second}" })
+                    withContext(Dispatchers.IO) {
+                        tulisTeksRoot("teks_plugin.txt", output.joinToString("\n") { "${it.first} ||| ${it.second}" })
+                    }
                     setProgress(min((index + 1) * 10, entries.size), entries.size, "Plugin JS")
                 }
-                log("[JS] Terjemahan teks_plugin.txt selesai.")
-            } catch (e: Exception) { log("[JS ERROR] ${e.message}") }
+                if (stopFlag) log("[JS] Dihentikan. Hasil parsial tersimpan di teks_plugin.txt.")
+                else log("[JS] Terjemahan teks_plugin.txt selesai.")
+            } catch (e: Exception) { log("[JS ERROR] ${e.message ?: e.javaClass.simpleName}") }
             finally { isRunning = false }
         }
     }
