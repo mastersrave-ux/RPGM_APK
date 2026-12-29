@@ -212,7 +212,6 @@ class MainActivity : AppCompatActivity() {
         jsonPage.addView(ratio)
         action(jsonPage, "Mulai Translate JSON") { mulaiTranslate() }
         action(jsonPage, "Rapikan Baris di Folder hasil") { mulaiRapikan() }
-        action(jsonPage, "Pasang manual.txt ke hasil") { mulaiPasangManual() }
 
         // Tab 2 — manual.txt
         val manualPage = makePage()
