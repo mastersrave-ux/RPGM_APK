@@ -1880,7 +1880,7 @@ class MainActivity : AppCompatActivity() {
                         throw IllegalStateException("Backup plugin yang sudah ada kosong. File asli tidak diubah; periksa backup secara manual.")
                     }
 
-                    val regex = Regex("""(["'])(.*?)(?<!\\)\\1""")
+                    val regex = Regex("""(["'])(.*?)(?<!\\)\1""")
                     var index = 0
                     val updated = original.split("\n").joinToString("\n") { line ->
                         val trimmed = line.trim()
