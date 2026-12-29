@@ -70,6 +70,7 @@ class MainActivity : AppCompatActivity() {
 
     // ===================== STATE =====================
     private var projectUri: Uri? = null
+    private var configJob: Job? = null
     private var apiKeys = mutableListOf<String>()
     private val kamus = mutableMapOf<String, String>()
     private val namaKarakter = mutableSetOf<String>()
@@ -108,7 +109,7 @@ class MainActivity : AppCompatActivity() {
             projectUri = uri
             log("Folder proyek dipilih: $uri")
             statusText.text = "Memuat konfigurasi proyek..."
-            scope.launch {
+            configJob = scope.launch {
                 try {
                     withContext(Dispatchers.IO) { loadKeysAndKamus() }
                     statusText.text = "Folder siap"
@@ -1021,15 +1022,19 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "Pilih Folder Proyek dulu", Toast.LENGTH_SHORT).show()
             return
         }
-        if (apiKeys.isEmpty()) {
-            Toast.makeText(this, "api_keys.txt kosong / tidak ditemukan", Toast.LENGTH_SHORT).show()
-            return
-        }
-
         isRunning = true
         stopFlag = false
         scope.launch {
             try {
+                // Tunggu pemuatan konfigurasi dari pemilihan folder agar tidak terjadi race.
+                configJob?.join()
+                // Muat ulang agar perubahan api_keys.txt dan kamus.txt selalu terbaca.
+                withContext(Dispatchers.IO) { loadKeysAndKamus() }
+                if (apiKeys.isEmpty()) {
+                    Toast.makeText(this@MainActivity, "api_keys.txt kosong / tidak ditemukan", Toast.LENGTH_LONG).show()
+                    statusText.text = "API key belum tersedia"
+                    return@launch
+                }
                 prosesTranslate()
             } catch (e: Exception) {
                 log("[ERROR] ${e.message}")
