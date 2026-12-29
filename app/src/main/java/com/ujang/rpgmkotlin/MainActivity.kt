@@ -1795,8 +1795,17 @@ class MainActivity : AppCompatActivity() {
                 }.toMap()
                 if (map.isEmpty()) { log("[!] Format teks_plugin.txt tidak sesuai. Ekstrak ulang."); return@launch }
                 val original = bacaFile(plugin) ?: return@launch
-                val backup = plugin.parentFile?.findFile(plugin.name + ".bak") ?: plugin.parentFile?.createFile("text/plain", plugin.name + ".bak")
-                if (backup != null && bacaFile(backup) == null) contentResolver.openOutputStream(backup.uri)?.use { it.write(original.toByteArray(Charsets.UTF_8)) }
+                val existingBackup = plugin.parentFile?.findFile(plugin.name + ".bak")
+                val backup = existingBackup ?: plugin.parentFile?.createFile("text/plain", plugin.name + ".bak")
+                    ?: throw IllegalStateException("Tidak dapat membuat backup plugin.")
+                if (existingBackup == null || bacaFile(backup).isNullOrEmpty()) {
+                    val backupWritten = contentResolver.openOutputStream(backup.uri, "wt")?.use {
+                        it.write(original.toByteArray(Charsets.UTF_8))
+                    } != null
+                    if (!backupWritten || bacaFile(backup) != original) {
+                        throw IllegalStateException("Verifikasi backup plugin gagal. File asli tidak diubah.")
+                    }
+                }
                 val regex = Regex("""(["'])(.*?)(?<!\\)\1""")
                 var index = 0
                 val updated = original.split("\n").joinToString("\n") { line ->
