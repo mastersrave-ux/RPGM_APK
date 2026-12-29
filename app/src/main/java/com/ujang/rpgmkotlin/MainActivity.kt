@@ -94,7 +94,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnPasang: Button
     private lateinit var btnStop: Button
     private var isRunning = false
-    private var stopFlag = false
+    @Volatile private var stopFlag = false
 
     // ===================== SAF =====================
     private val openTreeLauncher = registerForActivityResult(
