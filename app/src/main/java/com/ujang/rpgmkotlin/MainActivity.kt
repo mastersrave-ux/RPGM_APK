@@ -1672,6 +1672,10 @@ class MainActivity : AppCompatActivity() {
                     val files = mutableListOf<DocumentFile>()
                     daftarFilePencarian(root, files, 0)
                     val hasil = mutableListOf<String>()
+                    val contohLewati = mutableListOf<String>()
+                    val contohError = mutableListOf<String>()
+                    var jumlahLewati = 0
+                    var jumlahError = 0
                     val scenarioKey = getScenarioKey(files)
 
                     files.forEachIndexed { index, file ->
@@ -1680,13 +1684,15 @@ class MainActivity : AppCompatActivity() {
                         val name = file.name ?: return@forEachIndexed
                         try {
                             if (file.length() > 4_000_000L) {
-                                log("[LEWATI] $name (lebih dari 4 MB)")
+                                jumlahLewati++
+                                if (contohLewati.size < 5) contohLewati.add("$name (>4 MB)")
                                 return@forEachIndexed
                             }
                             val raw = bacaFile(file) ?: return@forEachIndexed
                             val content = if (name.endsWith(".sl", true)) {
                                 if (scenarioKey == null) {
-                                    log("[LEWATI] $name (kunci naskah tidak ditemukan)")
+                                    jumlahLewati++
+                                    if (contohLewati.size < 5) contohLewati.add("$name (kunci naskah tidak ditemukan)")
                                     return@forEachIndexed
                                 }
                                 xorNaskah(raw, scenarioKey)
@@ -1700,7 +1706,10 @@ class MainActivity : AppCompatActivity() {
                                 }
                             }
                         } catch (e: Exception) {
-                            log("[CARI] Gagal membaca ${name}: ${e.message}")
+                            jumlahError++
+                            if (contohError.size < 5) {
+                                contohError.add("$name: ${e.message ?: e.javaClass.simpleName}")
+                            }
                         }
                         // Hindari membanjiri main thread dengan ribuan pembaruan progress.
                         if (index % 20 == 0 || index == files.lastIndex) {
@@ -1711,8 +1720,14 @@ class MainActivity : AppCompatActivity() {
                     }
 
                     val status = if (stopFlag) "Pencarian dihentikan" else "Pencarian selesai"
-                    val laporan = "Kata kunci: $query\nStatus: $status\nJumlah file: ${files.size}\nJumlah temuan: ${hasil.size}\n\n" +
-                        hasil.joinToString("\n")
+                    val ringkasanLewati = if (jumlahLewati > 0) {
+                        "\\nFile dilewati: $jumlahLewati\\n" + contohLewati.joinToString("\\n")
+                    } else ""
+                    val ringkasanError = if (jumlahError > 0) {
+                        "\\nGagal dibaca: $jumlahError\\n" + contohError.joinToString("\\n")
+                    } else ""
+                    val laporan = "Kata kunci: $query\nStatus: $status\nJumlah file: ${files.size}\nJumlah temuan: ${hasil.size}" +
+                        ringkasanLewati + ringkasanError + "\n\n" + hasil.joinToString("\n")
                     val reportFile = root.findFile("hasil_pencarian.txt")
                         ?: root.createFile("text/plain", "hasil_pencarian.txt")
                     if (reportFile != null) {
