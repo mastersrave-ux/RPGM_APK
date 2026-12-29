@@ -1408,11 +1408,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun mulaiScanSisa() {
-        stopFlag = false
         if (isRunning || projectUri == null) {
             Toast.makeText(this, "Pilih folder proyek terlebih dahulu", Toast.LENGTH_SHORT).show()
             return
         }
+        stopFlag = false
         isRunning = true
         scope.launch {
             try {
@@ -1589,11 +1589,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun mulaiEkstrakPluginJs() {
-        stopFlag = false
         if (isRunning || projectUri == null) {
             Toast.makeText(this, "Pilih folder proyek terlebih dahulu", Toast.LENGTH_SHORT).show()
             return
         }
+        stopFlag = false
         isRunning = true
         scope.launch {
             try {
@@ -2355,8 +2355,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun mulaiIsiManual() {
-        stopFlag = false
         if (isRunning || projectUri == null) return
+        stopFlag = false
         isRunning = true
         scope.launch(Dispatchers.IO) {
             try {
@@ -2415,8 +2415,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun mulaiTerjemahPluginJs() {
-        stopFlag = false
         if (isRunning || projectUri == null) return
+        stopFlag = false
         isRunning = true
         scope.launch {
             try {
@@ -2456,8 +2456,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun mulaiImporPluginJs() {
-        stopFlag = false
         if (isRunning || projectUri == null) return
+        stopFlag = false
         isRunning = true
         scope.launch {
             try {
