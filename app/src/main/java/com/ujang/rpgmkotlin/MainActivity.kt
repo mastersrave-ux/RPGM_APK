@@ -278,7 +278,7 @@ class MainActivity : AppCompatActivity() {
         })
 
         root.addView(pages, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, 0, 0.58f
+            LinearLayout.LayoutParams.MATCH_PARENT, 0, 0.52f
         ))
 
         val processTitle = TextView(this).apply {
@@ -333,7 +333,7 @@ class MainActivity : AppCompatActivity() {
             ))
         }
         root.addView(logScroll, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, 0, 0.42f
+            LinearLayout.LayoutParams.MATCH_PARENT, 0, 0.48f
         ))
         setContentView(root)
 
