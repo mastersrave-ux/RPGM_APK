@@ -756,12 +756,21 @@ class MainActivity : AppCompatActivity() {
                                     item.add("parameters", newParams)
                                 }
                                 val posisiAkhir = list.indexOf(grup.last()) + 1
-                                barisFinal.drop(grup.size).forEachIndexed { offset, line ->
-                                    val extra = JsonObject()
-                                    extra.addProperty("code", 401)
-                                    extra.addProperty("indent", grup.last().get("indent")?.asInt ?: 0)
-                                    extra.add("parameters", JsonArray().apply { add(line) })
-                                    list.add(posisiAkhir + offset, extra)
+                                val extraCommands = barisFinal.drop(grup.size).map { line ->
+                                    JsonObject().apply {
+                                        addProperty("code", 401)
+                                        addProperty("indent", grup.last().get("indent")?.asInt ?: 0)
+                                        add("parameters", JsonArray().apply { add(line) })
+                                    }
+                                }
+                                if (extraCommands.isNotEmpty()) {
+                                    val rebuilt = JsonArray()
+                                    for (position in 0..list.size()) {
+                                        if (position == posisiAkhir) extraCommands.forEach { rebuilt.add(it) }
+                                        if (position < list.size()) rebuilt.add(list[position])
+                                    }
+                                    while (list.size() > 0) list.remove(list.size() - 1)
+                                    rebuilt.forEach { list.add(it) }
                                 }
                             })
                         }
