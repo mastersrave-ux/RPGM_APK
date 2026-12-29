@@ -214,7 +214,10 @@ class MainActivity : AppCompatActivity() {
         // Tab 2 — manual.txt
         val manualPage = makePage()
         description(manualPage, "Isi ARTI kosong otomatis dengan mesin terjemahan, samakan baris gagal dengan ASLI, reset dengan backup, dan pasang hasil ke folder hasil/.")
-        action(manualPage, "Pasang Isi manual.txt") { mulaiPasangManual() }
+        action(manualPage, "1. Isi Otomatis manual.txt") { mulaiIsiManual() }
+        action(manualPage, "2. Samakan Sisa Gagal = ASLI") { mulaiSamakanManual() }
+        action(manualPage, "3. Reset Semua ARTI (Backup)") { mulaiResetManual() }
+        action(manualPage, "4. Pasang Isi manual.txt") { mulaiPasangManual() }
         action(manualPage, "Buka petunjuk format manual.txt") {
             AlertDialog.Builder(this).setTitle("Format manual.txt")
                 .setMessage("Setiap entri menggunakan format:\n### nomor | nama_file.json\nASLI: teks asli\nARTI: hasil terjemahan\n\nSimpan manual.txt di folder utama proyek, lalu tekan Pasang Isi manual.txt.")
@@ -226,6 +229,8 @@ class MainActivity : AppCompatActivity() {
         description(jsPage, "Scan teks, ekstrak string plugin CNTL_TranslationOverride.js, terjemahkan dengan Gemini, lalu impor kembali. Backup .bak dibuat sebelum file plugin diubah.")
         action(jsPage, "Scan Sisa Inggris") { mulaiScanSisa() }
         action(jsPage, "Ekstrak Plugin JS → teks_plugin.txt") { mulaiEkstrakPluginJs() }
+        action(jsPage, "Terjemahkan teks_plugin.txt") { mulaiTerjemahPluginJs() }
+        action(jsPage, "Impor TXT → Plugin JS (Backup .bak)") { mulaiImporPluginJs() }
 
         // Tab 4 — Teks tersisa
         val sisaPage = makePage()
@@ -236,8 +241,12 @@ class MainActivity : AppCompatActivity() {
 
         // Tab 5 — CSV
         val csvPage = makePage()
-        description(csvPage, "Modul CSV untuk menerjemahkan file tabel game akan memakai mesin terjemahan dan perlindungan teks yang sama. Modul ini belum diaktifkan agar data CSV asli tidak berubah sebelum parser dan backup selesai diuji.")
-        action(csvPage, "Pilih folder proyek") { openTreeLauncher.launch(null) }
+        description(csvPage, "Terjemahkan kolom en pada game_messages.csv, ulangi baris yang belum berhasil, periksa dialog panjang, lalu pasang atau pulihkan file dengan backup.")
+        action(csvPage, "1. Mulai Translate CSV") { mulaiTranslateCsv() }
+        action(csvPage, "2. Coba Ulang yang Belum Berhasil") { mulaiTranslateCsv() }
+        action(csvPage, "3. Cek Dialog CSV Kepanjangan") { cekCsvKepanjangan() }
+        action(csvPage, "4. Pasang CSV ke Game (Backup)") { pasangCsvKeGame() }
+        action(csvPage, "5. Kembalikan CSV Asli") { pulihkanCsvAsli() }
 
         // Tab 6 — Cari teks
         val cariPage = makePage()
