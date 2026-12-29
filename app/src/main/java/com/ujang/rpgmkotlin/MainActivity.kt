@@ -1269,7 +1269,7 @@ class MainActivity : AppCompatActivity() {
                         }
                     }
                     val status = if (stopFlag) "Dihentikan pengguna" else "Selesai"
-                    val report = "=== LAPORAN SCAN TEKS BERPOTENSI INGGRIS ===\\nStatus: $status\\nJumlah file: ${files.size}\\nJumlah kandidat: ${hasil.size}\\n\\n" + hasil.joinToString("\\n")
+                    val report = "=== LAPORAN SCAN TEKS BERPOTENSI INGGRIS ===\nStatus: $status\nJumlah file: ${files.size}\nJumlah kandidat: ${hasil.size}\n\n" + hasil.joinToString("\n")
                     simpanLaporan("laporan_scan_android.txt", report)
                     log("[SCAN] $status. ${hasil.size} baris kandidat.")
                     withContext(Dispatchers.Main) {
