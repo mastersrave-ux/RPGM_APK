@@ -1352,12 +1352,11 @@ class MainActivity : AppCompatActivity() {
                         if (stopFlag) return@forEachIndexed
                         val name = file.name ?: return@forEachIndexed
                         try {
-                            val raw = bacaFile(file) ?: return@forEachIndexed
-                            // Hindari file tunggal yang sangat besar menyebabkan kehabisan memori.
-                            if (raw.length > 4_000_000) {
+                            if (file.length() > 4_000_000L) {
                                 log("[LEWATI] $name (lebih dari 4 MB)")
                                 return@forEachIndexed
                             }
+                            val raw = bacaFile(file) ?: return@forEachIndexed
                             val content = if (name.endsWith(".sl", true)) {
                                 if (scenarioKey == null) {
                                     log("[LEWATI] $name (kunci naskah tidak ditemukan)")
@@ -1421,7 +1420,8 @@ class MainActivity : AppCompatActivity() {
             if (output.size >= 15000) return
             try {
                 if (file.isDirectory) {
-                    if (file.name?.lowercase() !in folderDilewati) {
+                    val namaFolder = file.name?.lowercase()
+                    if (namaFolder != null && namaFolder !in folderDilewati) {
                         daftarFilePencarian(file, output, depth + 1)
                     }
                 } else if (file.isFile && ekstensi.any { file.name?.endsWith(it, true) == true }) {
