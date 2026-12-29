@@ -986,6 +986,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private suspend fun prosesTranslate() {
+        withContext(Dispatchers.IO) {
+            prosesTranslateIo()
+        }
+    }
+
+    private suspend fun prosesTranslateIo() {
         val dataFolder = gameFolder("data") ?: run {
             log("[!] Folder data/ atau www/data/ tidak ditemukan")
             return
@@ -1083,7 +1089,9 @@ class MainActivity : AppCompatActivity() {
             log("=== Proses dihentikan. Jalankan lagi untuk melanjutkan dari checkpoint. ===")
         } else {
             log("=== SEMUA PROSES SELESAI ===")
-            Toast.makeText(this@MainActivity, "Translate selesai", Toast.LENGTH_LONG).show()
+            withContext(Dispatchers.Main) {
+                Toast.makeText(this@MainActivity, "Translate selesai", Toast.LENGTH_LONG).show()
+            }
         }
     }
 
