@@ -231,6 +231,7 @@ class MainActivity : AppCompatActivity() {
         val sisaPage = makePage()
         description(sisaPage, "Pemeriksaan teks yang belum diterjemahkan di file game. Hasil scan disimpan sebagai laporan_scan_android.txt.")
         action(sisaPage, "Scan Sisa Teks Inggris") { mulaiScanSisa() }
+        action(sisaPage, "Terjemahkan Misi + Naskah .sl") { mulaiTerjemahTeksTersisa() }
         action(sisaPage, "Cari Teks di Seluruh Proyek") { dialogCariTeks() }
 
         // Tab 5 — CSV
@@ -1316,6 +1317,215 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+
+
+    private data class NaskahPart(val start: Int, val end: Int, val text: String)
+    private data class MissionTarget(val text: String, val apply: (String) -> Unit)
+    private val polaMisiAndroid = Regex("""(setNextMission\(\s*)(["'])((?:\\.|(?!\2).)*)\2""")
+    private val polaPilihanNaskah = Regex("""(?<= )([^ =]+=)([^ /\r]+)(?=/)""")
+
+    private fun gameFolder(name: String): DocumentFile? {
+        val root = getProjectRoot() ?: return null
+        return root.findFile("www")?.findFile(name) ?: root.findFile(name)
+    }
+
+    private fun getScenarioKey(files: List<DocumentFile>): Int? {
+        val config = files.firstOrNull { it.name == "plugins.js" } ?: return null
+        val source = bacaFile(config) ?: return null
+        val line = source.lineSequence().firstOrNull { it.contains("\"name\":\"TS_Decode\"") } ?: return null
+        if (!line.contains("\"Decode\":\"true\"")) return 0
+        return Regex("\"Key\":\"(\\d+)\"").find(line)?.groupValues?.get(1)?.toIntOrNull() ?: 255
+    }
+
+    private fun xorNaskah(source: String, key: Int): String {
+        if (key == 0) return source
+        return buildString(source.length) { source.forEach { append((it.code xor (key and 255)).toChar()) } }
+    }
+
+    private fun extractNaskahParts(line: String): List<NaskahPart> {
+        val trimmed = line.trim()
+        if (trimmed.isEmpty() || trimmed.first() in ";*") return emptyList()
+        if (trimmed.startsWith("@")) {
+            if (!trimmed.startsWith("@select ")) return emptyList()
+            return polaPilihanNaskah.findAll(line).mapNotNull { m ->
+                val value = m.groupValues[2]
+                if (Regex("[A-Za-z]{2}").containsMatchIn(value))
+                    NaskahPart(m.groups[2]!!.range.first, m.groups[2]!!.range.last + 1, value.replace("\u3000", " "))
+                else null
+            }.toList()
+        }
+        var start = line.indexOfFirst { !it.isWhitespace() }.coerceAtLeast(0)
+        val speaker = Regex("""^\[[^\]]*\]\s*""").find(line.substring(start))
+        if (speaker != null) start += speaker.value.length
+        val value = line.substring(start).trimEnd()
+        if (!Regex("[A-Za-z]").containsMatchIn(value)) return emptyList()
+        val clean = value.replace("\\n", "\n").replace("#ハート#", "<hati>").replace("＃ハート＃", "<hati>")
+        return listOf(NaskahPart(start, start + value.length, clean))
+    }
+
+    private fun applyNaskahParts(line: String, parts: List<NaskahPart>, cache: Map<String, String>): String {
+        var result = line
+        val choice = line.trimStart().startsWith("@")
+        parts.asReversed().forEach { part ->
+            var value = cache[part.text] ?: return@forEach
+            value = value.replace("<hati>", "#ハート#")
+            value = if (choice) value.replace("\n", " ").replace(" ", "\u3000").replace("/", "-")
+            else value.replace("\r", "").replace("\n", "\\n")
+                .let { if (it.startsWith("@") || it.startsWith(";") || it.startsWith("*") || it.startsWith("[")) "… $it" else it }
+            result = result.substring(0, part.start) + value + result.substring(part.end)
+        }
+        return result
+    }
+
+    private fun copyTreeSaf(source: DocumentFile, destination: DocumentFile) {
+        source.listFiles()?.forEach { child ->
+            val name = child.name ?: return@forEach
+            if (child.isDirectory) {
+                val folder = destination.findFile(name) ?: destination.createDirectory(name)
+                if (folder != null) copyTreeSaf(child, folder)
+            } else if (destination.findFile(name) == null) {
+                val out = destination.createFile("application/octet-stream", name)
+                val bytes = contentResolver.openInputStream(child.uri)?.use { it.readBytes() }
+                if (out != null && bytes != null) contentResolver.openOutputStream(out.uri)?.use { it.write(bytes) }
+            }
+        }
+    }
+
+    private fun saveSisaCache(cache: Map<String, String>) {
+        tulisTeksRoot("cache_sisa_android.json", gson.toJson(cache))
+    }
+
+    private suspend fun translateSisaTexts(texts: List<String>, cache: MutableMap<String, String>) {
+        val missing = texts.distinct().filter { it !in cache }
+        missing.chunked(UKURAN_BATCH).forEachIndexed { index, batch ->
+            if (stopFlag) return@forEachIndexed
+            val result = translateBatch(batch.map { it to 9999 })
+            batch.zip(result).forEach { (source, translated) ->
+                if (translated.isNotBlank() && translated != source) cache[source] = translated
+            }
+            saveSisaCache(cache)
+            setProgress(min((index + 1) * UKURAN_BATCH, missing.size), missing.size, "Teks tersisa")
+        }
+    }
+
+    private suspend fun translateScenarioTree(source: DocumentFile, target: DocumentFile, key: Int, cache: MutableMap<String, String>) {
+        source.listFiles()?.forEach { file ->
+            if (stopFlag) return
+            val name = file.name ?: continue
+            if (file.isDirectory) {
+                val sub = target.findFile(name) ?: target.createDirectory(name)
+                if (sub != null) translateScenarioTree(file, sub, key, cache)
+            } else if (name.endsWith(".sl", true)) {
+                val bytes = contentResolver.openInputStream(file.uri)?.use { it.readBytes() } ?: continue
+                val decoded = xorNaskah(bytes.toString(Charsets.UTF_8), key)
+                val lines = decoded.split("\n")
+                val parts = lines.map { extractNaskahParts(it) }
+                translateSisaTexts(parts.flatten().map { it.text }, cache)
+                val translated = lines.mapIndexed { i, line -> applyNaskahParts(line, parts[i], cache) }.joinToString("\n")
+                val output = xorNaskah(translated, key).toByteArray(Charsets.UTF_8)
+                val dest = target.findFile(name) ?: target.createFile("application/octet-stream", name)
+                if (dest != null) contentResolver.openOutputStream(dest.uri, "wt")?.use { it.write(output) }
+                log("[NASKAH] $name selesai diproses.")
+            }
+        }
+    }
+
+    private fun collectMissionTargets(element: JsonElement, setter: (JsonElement) -> Unit, out: MutableList<MissionTarget>) {
+        when {
+            element.isJsonObject -> element.asJsonObject.entrySet().toList().forEach { entry ->
+                collectMissionTargets(entry.value, { value -> element.asJsonObject.add(entry.key, value) }, out)
+            }
+            element.isJsonArray -> {
+                val array = element.asJsonArray
+                for (i in 0 until array.size()) collectMissionTargets(array[i], { value -> array.set(i, value) }, out)
+            }
+            element.isJsonPrimitive && element.asJsonPrimitive.isString -> {
+                val value = element.asString
+                if (polaMisiAndroid.containsMatchIn(value)) out.add(MissionTarget(value) { updated -> setter(com.google.gson.JsonPrimitive(updated)) })
+            }
+        }
+    }
+
+    private fun translateMissionValue(source: String, cache: Map<String, String>): String {
+        return polaMisiAndroid.replace(source) { m ->
+            val original = Regex("""\\(.)""").replace(m.groupValues[3]) { it.groupValues[1] }
+            val quote = m.groupValues[2]
+            val translated = cache[original] ?: original
+            m.groupValues[1] + quote + translated.replace("\\", "\\\\").replace(quote, "\\" + quote).replace("\n", " ") + quote
+        }
+    }
+
+    private suspend fun mulaiTerjemahTeksTersisa() {
+        if (isRunning || projectUri == null) return
+        isRunning = true
+        stopFlag = false
+        scope.launch {
+            try {
+                if (apiKeys.isEmpty()) loadKeysAndKamus()
+                if (apiKeys.isEmpty()) { log("[!] api_keys.txt belum ada atau kosong"); return@launch }
+                val root = getProjectRoot() ?: return@launch
+                val all = mutableListOf<DocumentFile>()
+                semuaFile(root, all)
+                val cache = mutableMapOf<String, String>()
+                readTextFile("cache_sisa_android.json")?.let { saved ->
+                    try { JsonParser.parseString(saved).asJsonObject.entrySet().forEach { cache[it.key] = it.value.asString } }
+                    catch (_: Exception) {}
+                }
+
+                // Terjemahkan teks misi yang ditanam dalam string JSON.
+                val data = gameFolder("data")
+                val jsonFiles = data?.listFiles()?.filter { it.isFile && it.name?.endsWith(".json", true) == true } ?: emptyList()
+                var missionCount = 0
+                jsonFiles.forEachIndexed { index, file ->
+                    if (stopFlag) return@forEachIndexed
+                    val raw = bacaFile(file) ?: return@forEachIndexed
+                    val json = try { JsonParser.parseString(raw) } catch (_: Exception) { return@forEachIndexed }
+                    val targets = mutableListOf<MissionTarget>()
+                    collectMissionTargets(json, { _ -> }, targets)
+                    val texts = targets.flatMap { target ->
+                        polaMisiAndroid.findAll(target.text).map { m ->
+                            Regex("""\\(.)""").replace(m.groupValues[3]) { it.groupValues[1] }
+                        }.filter { Regex("[A-Za-z]").containsMatchIn(it) }.toList()
+                    }
+                    translateSisaTexts(texts, cache)
+                    if (targets.isNotEmpty()) {
+                        val name = file.name ?: return@forEachIndexed
+                        val backup = file.parentFile?.findFile(name + ".bak_mission")
+                            ?: file.parentFile?.createFile("application/json", name + ".bak_mission")
+                        if (backup != null && bacaFile(backup) == null) {
+                            val bytes = contentResolver.openInputStream(file.uri)?.use { it.readBytes() }
+                            if (bytes != null) contentResolver.openOutputStream(backup.uri)?.use { it.write(bytes) }
+                        }
+                        targets.forEach { it.apply(translateMissionValue(it.text, cache)) }
+                        contentResolver.openOutputStream(file.uri, "wt")?.use { it.write(gson.toJson(json).toByteArray(Charsets.UTF_8)) }
+                        missionCount += texts.size
+                    }
+                    setProgress(index + 1, jsonFiles.size, "Misi")
+                }
+                log("[MISI] $missionCount teks misi diproses.")
+
+                // Naskah tersandi .sl: hanya ubah jika konfigurasi TS_Decode dikenali.
+                val scenario = root.findFile("scenario")
+                val slFiles = all.filter { it.name?.endsWith(".sl", true) == true }
+                if (scenario != null && slFiles.isNotEmpty()) {
+                    val key = getScenarioKey(all)
+                    if (key == null) log("[NASKAH] TS_Decode tidak ditemukan; .sl tidak diubah.")
+                    else {
+                        val original = root.findFile("scenario_ori") ?: root.createDirectory("scenario_ori")
+                        if (original != null) {
+                            if (original.listFiles().isNullOrEmpty()) {
+                                copyTreeSaf(scenario, original)
+                                log("[NASKAH] Backup dibuat: scenario_ori/")
+                            }
+                            translateScenarioTree(original, scenario, key, cache)
+                        }
+                    }
+                } else log("[NASKAH] Folder scenario/*.sl tidak ditemukan.")
+                log("=== TERJEMAHAN TEKS TERSISA SELESAI ===")
+            } catch (e: Exception) { log("[TEKS SISA ERROR] ${e.message}") }
+            finally { isRunning = false }
+        }
+    }
 
     private fun tulisTeksRoot(name: String, content: String) {
         val root = getProjectRoot() ?: return
