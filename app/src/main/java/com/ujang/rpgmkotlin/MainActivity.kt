@@ -1368,13 +1368,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun simpanLaporan(nama: String, isi: String) {
-        val root = getProjectRoot() ?: return
-        val file = root.findFile(nama) ?: root.createFile("text/plain", nama)
-        if (file != null) {
-            contentResolver.openOutputStream(file.uri, "wt")?.use {
-                it.write(isi.toByteArray(Charsets.UTF_8))
-            }
-            log("[SIMPAN] ${nama}")
+        val root = getProjectRoot()
+        if (root == null) {
+            log("[SIMPAN ERROR] Folder proyek tidak tersedia: $nama")
+            return
+        }
+        if (writeTextFile(root, nama, isi)) {
+            log("[SIMPAN] $nama berhasil ditulis dan diverifikasi.")
+        } else {
+            log("[SIMPAN ERROR] $nama gagal ditulis atau diverifikasi.")
         }
     }
 
@@ -1953,8 +1955,12 @@ class MainActivity : AppCompatActivity() {
         val extra = pending.mapIndexed { index, text ->
             "### ${start + index} | $filename\nASLI: $text\nARTI: \n"
         }.joinToString("\n")
-        tulisTeksRoot("manual.txt", current.trimEnd() + if (current.isBlank()) extra else "\n\n" + extra)
-        log("[MANUAL] ${pending.size} teks gagal ditambahkan ke manual.txt")
+        val saved = tulisTeksRoot("manual.txt", current.trimEnd() + if (current.isBlank()) extra else "\n\n" + extra)
+        if (saved) {
+            log("[MANUAL] ${pending.size} teks gagal berhasil ditambahkan dan diverifikasi di manual.txt")
+        } else {
+            log("[MANUAL ERROR] Gagal menyimpan teks ke manual.txt; periksa izin dan ruang penyimpanan.")
+        }
     }
 
     private fun tulisTeksRoot(name: String, content: String): Boolean {
