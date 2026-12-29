@@ -1341,29 +1341,28 @@ class MainActivity : AppCompatActivity() {
                     val output = mutableListOf<String>()
                     val literal = Regex("""(["'])(.*?)(?<!\\)\1""")
                     var stringIndex = 0
-                    val plugins = files.filter { it.name == "CNTL_TranslationOverride.js" }
-                    if (plugins.isEmpty()) {
+                    // Ekstraksi dan impor harus memakai file plugin yang sama agar nomor TX_ tidak bergeser.
+                    val plugin = files.firstOrNull { it.name == "CNTL_TranslationOverride.js" }
+                    if (plugin == null) {
                         log("[JS] CNTL_TranslationOverride.js tidak ditemukan.")
                         return@withContext
                     }
-                    plugins.forEach { file ->
-                        val source = bacaFile(file) ?: return@forEach
-                        source.lineSequence().forEachIndexed { _, line ->
-                            val trimmed = line.trim()
-                            if (trimmed.startsWith("//") || trimmed.startsWith("/*") || trimmed.startsWith("*")) return@forEachIndexed
-                            literal.findAll(line).forEach { match ->
-                                val index = stringIndex++
-                                val value = match.groupValues[2].trim()
-                                if (value.length >= 3 && Regex("[A-Za-z]{2}").containsMatchIn(value) &&
-                                    value !in setOf("use strict", "true", "false", "undefined", "function", "return", "this", "null", "NaN") &&
-                                    !value.startsWith("img/") && !value.startsWith("audio/")) {
-                                    output.add("TX_${index.toString().padStart(4, '0')} ||| $value")
-                                }
+                    val source = bacaFile(plugin) ?: throw IllegalStateException("Plugin tidak dapat dibaca.")
+                    source.lineSequence().forEachIndexed { _, line ->
+                        val trimmed = line.trim()
+                        if (trimmed.startsWith("//") || trimmed.startsWith("/*") || trimmed.startsWith("*")) return@forEachIndexed
+                        literal.findAll(line).forEach { match ->
+                            val index = stringIndex++
+                            val value = match.groupValues[2].trim()
+                            if (value.length >= 3 && Regex("[A-Za-z]{2}").containsMatchIn(value) &&
+                                value !in setOf("use strict", "true", "false", "undefined", "function", "return", "this", "null", "NaN") &&
+                                !value.startsWith("img/") && !value.startsWith("audio/")) {
+                                output.add("TX_${index.toString().padStart(4, '0')} ||| $value")
                             }
                         }
                     }
                     simpanLaporan("teks_plugin.txt", output.joinToString("\n"))
-                    log("[JS] Ekstraksi selesai: ${output.size} teks ditemukan.")
+                    log("[JS] Ekstraksi selesai dari ${plugin.name}: ${output.size} teks ditemukan.")
                 }
             } catch (e: Exception) {
                 log("[JS EXTRACT ERROR] ${e.message ?: e.javaClass.simpleName}")
