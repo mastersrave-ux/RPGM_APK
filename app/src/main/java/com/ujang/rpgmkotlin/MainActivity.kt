@@ -1032,7 +1032,12 @@ class MainActivity : AppCompatActivity() {
 
             val checkpoint = ckptFolder.findFile(name)
             val stateFile = ckptFolder.findFile("$name.state")
-            val jsonText = (checkpoint?.let { bacaFile(it) } ?: bacaFile(file))
+            val inputFile = checkpoint ?: file
+            if (inputFile.length() > 32_000_000L) {
+                log("[!] Lewati $name (JSON/checkpoint lebih dari 32 MB; file asli tidak diubah)")
+                continue
+            }
+            val jsonText = bacaFile(inputFile)
             if (jsonText.isNullOrBlank()) {
                 log("[!] Gagal membaca $name")
                 continue
@@ -1076,9 +1081,17 @@ class MainActivity : AppCompatActivity() {
                 writeJsonToHasil(ckptFolder, name, data)
                 val state = ckptFolder.findFile("$name.state")
                     ?: ckptFolder.createFile("text/plain", "$name.state")
-                state?.let { contentResolver.openOutputStream(it.uri, "wt")?.use { out ->
-                    out.write(idx.toString().toByteArray(Charsets.UTF_8))
-                } }
+                val stateText = idx.toString()
+                val stateSaved = state?.let {
+                    contentResolver.openOutputStream(it.uri, "wt")?.use { out ->
+                        out.write(stateText.toByteArray(Charsets.UTF_8))
+                        true
+                    } ?: false
+                } ?: false
+                val stateVerified = if (stateSaved) bacaFile(state!!) == stateText else false
+                if (!stateVerified) {
+                    throw IllegalStateException("Checkpoint indeks $name gagal disimpan/diverifikasi pada teks $idx. Data checkpoint tetap tersedia; hentikan proses dan coba lagi.")
+                }
                 setProgress(idx, targets.size, "$name • $idx/${targets.size}")
             }
 
