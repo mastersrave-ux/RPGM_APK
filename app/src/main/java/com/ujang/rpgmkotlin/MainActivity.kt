@@ -1235,23 +1235,29 @@ class MainActivity : AppCompatActivity() {
                 var total = 0
                 files.forEachIndexed { i, file ->
                     setProgress(i + 1, files.size, file.name ?: "")
-                    val jsonText = contentResolver.openInputStream(file.uri)?.use {
-                        BufferedReader(InputStreamReader(it)).readText()
-                    } ?: return@forEachIndexed
-
-                    val data = JsonParser.parseString(jsonText)
-                    val targets = kumpulkanSemuaTarget(file.name ?: "", data)
-                    var diubah = 0
-                    targets.forEach { t ->
-                        if (t.lebar != null) {
-                            t.apply(t.teks) // re-apply dengan wrapping baru
-                            diubah++
-                        }
+                    val name = file.name ?: return@forEachIndexed
+                    if (file.length() > 32_000_000L) {
+                        log("[RAPI] Lewati $name (lebih dari 32 MB)")
+                        return@forEachIndexed
                     }
-                    if (diubah > 0) {
-                        writeJsonToHasil(hasilFolder, file.name!!, data)
-                        total += diubah
-                        log("[RAPI] ${file.name}: $diubah blok")
+                    try {
+                        val jsonText = bacaFile(file) ?: return@forEachIndexed
+                        val data = JsonParser.parseString(jsonText)
+                        val targets = kumpulkanSemuaTarget(name, data)
+                        var diubah = 0
+                        targets.forEach { t ->
+                            if (t.lebar != null) {
+                                t.apply(t.teks) // re-apply dengan wrapping baru
+                                diubah++
+                            }
+                        }
+                        if (diubah > 0) {
+                            writeJsonToHasil(hasilFolder, name, data)
+                            total += diubah
+                            log("[RAPI] $name: $diubah blok")
+                        }
+                    } catch (e: Exception) {
+                        log("[RAPI] Gagal memproses $name: ${e.message ?: e.javaClass.simpleName}")
                     }
                 }
                 log("=== Selesai rapikan. Total $total blok ===")
