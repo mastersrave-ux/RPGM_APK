@@ -1721,10 +1721,10 @@ class MainActivity : AppCompatActivity() {
 
                     val status = if (stopFlag) "Pencarian dihentikan" else "Pencarian selesai"
                     val ringkasanLewati = if (jumlahLewati > 0) {
-                        "\\nFile dilewati: $jumlahLewati\\n" + contohLewati.joinToString("\\n")
+                        "\nFile dilewati: $jumlahLewati\n" + contohLewati.joinToString("\n")
                     } else ""
                     val ringkasanError = if (jumlahError > 0) {
-                        "\\nGagal dibaca: $jumlahError\\n" + contohError.joinToString("\\n")
+                        "\nGagal dibaca: $jumlahError\n" + contohError.joinToString("\n")
                     } else ""
                     val laporan = "Kata kunci: $query\nStatus: $status\nJumlah file: ${files.size}\nJumlah temuan: ${hasil.size}" +
                         ringkasanLewati + ringkasanError + "\n\n" + hasil.joinToString("\n")
