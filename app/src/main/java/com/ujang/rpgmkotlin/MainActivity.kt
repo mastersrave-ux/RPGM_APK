@@ -1107,6 +1107,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun mulaiScanSisa() {
+        stopFlag = false
         if (isRunning || projectUri == null) {
             Toast.makeText(this, "Pilih folder proyek terlebih dahulu", Toast.LENGTH_SHORT).show()
             return
@@ -1143,6 +1144,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun mulaiEkstrakPluginJs() {
+        stopFlag = false
         if (isRunning || projectUri == null) {
             Toast.makeText(this, "Pilih folder proyek terlebih dahulu", Toast.LENGTH_SHORT).show()
             return
@@ -1154,9 +1156,9 @@ class MainActivity : AppCompatActivity() {
                 val files = mutableListOf<DocumentFile>()
                 semuaFile(root, files)
                 val output = mutableListOf<String>()
-                val literal = Regex("""(["'])(.*?)(?<!\\\\)\\1""")
+                val literal = Regex("""(["'])(.*?)(?<!\\)\1""")
                 var stringIndex = 0
-                files.filter { it.name?.endsWith(".js", true) == true }.forEach { file ->
+                files.filter { it.name == "CNTL_TranslationOverride.js" }.forEach { file ->
                     val source = bacaFile(file) ?: return@forEach
                     source.lines().forEachIndexed { lineIndex, line ->
                         val trimmed = line.trim()
@@ -1197,6 +1199,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun jalankanCariTeks(query: String) {
+        stopFlag = false
         if (isRunning) return
         isRunning = true
         scope.launch {
@@ -1257,6 +1260,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun mulaiIsiManual() {
+        stopFlag = false
         if (isRunning || projectUri == null) return
         isRunning = true
         scope.launch {
@@ -1292,6 +1296,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun mulaiTerjemahPluginJs() {
+        stopFlag = false
         if (isRunning || projectUri == null) return
         isRunning = true
         scope.launch {
@@ -1322,6 +1327,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun mulaiImporPluginJs() {
+        stopFlag = false
         if (isRunning || projectUri == null) return
         isRunning = true
         scope.launch {
@@ -1390,6 +1396,7 @@ class MainActivity : AppCompatActivity() {
     } + "\r\n"
 
     private fun mulaiTranslateCsv() {
+        stopFlag = false
         if (isRunning || projectUri == null) return
         isRunning = true
         scope.launch {
