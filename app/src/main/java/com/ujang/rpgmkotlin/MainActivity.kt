@@ -1865,12 +1865,13 @@ class MainActivity : AppCompatActivity() {
                             val body = response.body?.string() ?: return@use null
                             val data = JSONArray(body)
                             val segments = data.optJSONArray(0) ?: return@use null
-                            buildString {
+                            val joined = buildString {
                                 for (i in 0 until segments.length()) {
                                     val segment = segments.optJSONArray(i)
                                     if (segment != null) append(segment.optString(0, ""))
                                 }
-                            }.ifBlank { null }
+                            }
+                            if (joined.isBlank()) null else joined
                         }
                     }
                 } catch (e: Exception) {
