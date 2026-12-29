@@ -93,7 +93,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnRapikan: Button
     private lateinit var btnPasang: Button
     private lateinit var btnStop: Button
-    private var isRunning = false
+    @Volatile private var isRunning = false
     @Volatile private var stopFlag = false
 
     // ===================== SAF =====================
