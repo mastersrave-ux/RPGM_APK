@@ -373,11 +373,21 @@ class MainActivity : AppCompatActivity() {
 
     private fun writeTextFile(folder: DocumentFile?, name: String, content: String): Boolean {
         if (folder == null) return false
-        val file = folder.findFile(name) ?: folder.createFile("text/plain", name) ?: return false
-        contentResolver.openOutputStream(file.uri, "wt")?.use { out ->
-            out.write(content.toByteArray(Charsets.UTF_8))
+        return try {
+            val file = folder.findFile(name) ?: folder.createFile("text/plain", name) ?: return false
+            val bytes = content.toByteArray(Charsets.UTF_8)
+            val written = contentResolver.openOutputStream(file.uri, "wt")?.use { out ->
+                out.write(bytes)
+                out.flush()
+                true
+            } ?: false
+            if (!written) return false
+            val verified = contentResolver.openInputStream(file.uri)?.use { it.readBytes() }
+            verified != null && verified.contentEquals(bytes)
+        } catch (e: Exception) {
+            log("[FILE] Gagal menulis/verifikasi $name: ${e.message}")
+            false
         }
-        return true
     }
 
     private fun log(msg: String) {
@@ -1676,8 +1686,14 @@ class MainActivity : AppCompatActivity() {
                         ?: return@all false
                     copyTreeSaf(child, folder)
                 } else if (child.isFile) {
+                    // Hindari menghabiskan RAM saat menyalin satu file skenario yang sangat besar.
+                    if (child.length() > 64L * 1024L * 1024L) {
+                        log("[NASKAH] File terlalu besar untuk dicadangkan dengan aman: $name")
+                        return@all false
+                    }
                     val bytes = contentResolver.openInputStream(child.uri)?.use { it.readBytes() }
                         ?: return@all false
+                    if (bytes.size > 64 * 1024 * 1024) return@all false
                     val existing = destination.findFile(name)
                     val target = existing ?: destination.createFile("application/octet-stream", name)
                         ?: return@all false
@@ -1910,10 +1926,23 @@ class MainActivity : AppCompatActivity() {
         log("[MANUAL] ${pending.size} teks gagal ditambahkan ke manual.txt")
     }
 
-    private fun tulisTeksRoot(name: String, content: String) {
-        val root = getProjectRoot() ?: return
-        val file = root.findFile(name) ?: root.createFile("text/plain", name)
-        file?.let { contentResolver.openOutputStream(it.uri, "wt")?.use { out -> out.write(content.toByteArray(Charsets.UTF_8)) } }
+    private fun tulisTeksRoot(name: String, content: String): Boolean {
+        val root = getProjectRoot() ?: return false
+        return try {
+            val file = root.findFile(name) ?: root.createFile("text/plain", name) ?: return false
+            val bytes = content.toByteArray(Charsets.UTF_8)
+            val written = contentResolver.openOutputStream(file.uri, "wt")?.use { out ->
+                out.write(bytes)
+                out.flush()
+                true
+            } ?: false
+            if (!written) return false
+            val verified = contentResolver.openInputStream(file.uri)?.use { it.readBytes() }
+            verified != null && verified.contentEquals(bytes)
+        } catch (e: Exception) {
+            log("[FILE] Gagal menulis/verifikasi $name: ${e.message}")
+            false
+        }
     }
 
     private fun mulaiResetManual() {
