@@ -67,7 +67,7 @@ class MainActivity : AppCompatActivity() {
     private val POLA_KODE_RPGM = Regex(
         """(\\ [Tt]\[[^\]]*\]|\\[a-zA-Z]+\[\d+\]|\\[a-zA-Z]+|\\\W|<[^>]+>|%+\d+|\{\d+\})""".replace(" ", "")
     )
-    private val POLA_DIALOG_SCRIPT = Regex("^([\\s]*\\$gameVariables\\.setValue\\(\\s*21\\s*,\\s*)([\"'])((?:\\\\.|(?!\\2).)*)\\2(\\s*\\)\\s*;?\\s*)$")
+    private val POLA_DIALOG_SCRIPT = Regex("^([\\s]*" + Regex.escape("$") + "gameVariables\\.setValue\\(\\s*21\\s*,\\s*)([\"'])((?:\\\\.|(?!\\2).)*)\\2(\\s*\\)\\s*;?\\s*)$")
 
     // ===================== STATE =====================
     private var projectUri: Uri? = null
