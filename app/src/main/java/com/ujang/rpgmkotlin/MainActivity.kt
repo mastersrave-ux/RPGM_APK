@@ -406,7 +406,7 @@ class MainActivity : AppCompatActivity() {
 
         // Actors.json untuk nama karakter
         namaKarakter.clear()
-        val dataFolder = findOrCreateFolder("data")
+        val dataFolder = gameFolder("data")
         val actorsFile = dataFolder?.findFile("Actors.json")
         if (actorsFile != null) {
             try {
@@ -960,8 +960,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private suspend fun prosesTranslate() {
-        val dataFolder = findOrCreateFolder("data") ?: run {
-            log("[!] Folder data tidak ditemukan")
+        val dataFolder = gameFolder("data") ?: run {
+            log("[!] Folder data/ atau www/data/ tidak ditemukan")
             return
         }
         val hasilFolder = findOrCreateFolder("hasil") ?: return
