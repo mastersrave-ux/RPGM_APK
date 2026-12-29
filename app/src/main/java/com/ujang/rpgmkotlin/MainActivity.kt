@@ -1763,16 +1763,18 @@ class MainActivity : AppCompatActivity() {
     }
 
     // Hanya kumpulkan jenis file yang dicari; hindari folder backup/cache dan rekursi terlalu dalam.
-    private fun daftarFilePencarian(
+    private suspend fun daftarFilePencarian(
         folder: DocumentFile,
         output: MutableList<DocumentFile>,
         depth: Int
     ) {
-        if (depth > 20 || output.size >= 15000) return
+        currentCoroutineContext().ensureActive()
+        if (stopFlag || depth > 20 || output.size >= 15000) return
         val ekstensi = setOf(".json", ".js", ".csv", ".txt", ".html", ".sl")
         val folderDilewati = setOf("node_modules", ".git", "temp_checkpoint", "cache", "hasil", "hasil_csv")
         folder.listFiles()?.forEach { file ->
-            if (output.size >= 15000) return
+            currentCoroutineContext().ensureActive()
+            if (stopFlag || output.size >= 15000) return
             try {
                 if (file.isDirectory) {
                     val namaFolder = file.name?.lowercase()
@@ -1783,6 +1785,7 @@ class MainActivity : AppCompatActivity() {
                     output.add(file)
                 }
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 log("[CARI] Lewati item tidak dapat diakses: ${file.name}")
             }
         }
