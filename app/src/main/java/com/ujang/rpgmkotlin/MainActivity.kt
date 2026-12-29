@@ -1747,11 +1747,19 @@ class MainActivity : AppCompatActivity() {
                     } else {
                         throw IllegalStateException("Gagal membuat hasil_pencarian.txt")
                     }
-                    hasil.size
+                    hasil.size to stopFlag
                 }
-                log("[CARI] Selesai. $jumlah temuan. hasil_pencarian.txt berhasil disimpan dan diverifikasi.")
-                statusText.text = "Pencarian selesai • $jumlah temuan"
-                Toast.makeText(this@MainActivity, "Pencarian selesai: $jumlah temuan temuan", Toast.LENGTH_LONG).show()
+                val jumlah = hasil.first
+                val dihentikan = hasil.second
+                if (dihentikan) {
+                    log("[CARI] Dihentikan. $jumlah temuan parsial. hasil_pencarian.txt berhasil disimpan dan diverifikasi.")
+                    statusText.text = "Pencarian dihentikan • $jumlah temuan"
+                    Toast.makeText(this@MainActivity, "Pencarian dihentikan: $jumlah temuan temuan", Toast.LENGTH_LONG).show()
+                } else {
+                    log("[CARI] Selesai. $jumlah temuan. hasil_pencarian.txt berhasil disimpan dan diverifikasi.")
+                    statusText.text = "Pencarian selesai • $jumlah temuan"
+                    Toast.makeText(this@MainActivity, "Pencarian selesai: $jumlah temuan temuan", Toast.LENGTH_LONG).show()
+                }
             } catch (e: Exception) {
                 log("[CARI ERROR] ${e.message ?: e.javaClass.simpleName}")
                 statusText.text = "Pencarian gagal"
