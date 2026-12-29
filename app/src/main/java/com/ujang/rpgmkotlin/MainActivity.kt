@@ -2270,7 +2270,7 @@ class MainActivity : AppCompatActivity() {
                                 }
                             } else {
                                 val verifiedBackup = contentResolver.openInputStream(backup.uri)?.use { it.readBytes() }
-                                if (verifiedBackup.isNullOrEmpty()) {
+                                if (verifiedBackup == null || verifiedBackup.isEmpty()) {
                                     throw IllegalStateException("Backup lama kosong/tidak terbaca. CSV saat ini tidak diubah.")
                                 }
                             }
