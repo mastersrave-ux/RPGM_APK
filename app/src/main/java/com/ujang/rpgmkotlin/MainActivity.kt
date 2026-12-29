@@ -1031,7 +1031,9 @@ class MainActivity : AppCompatActivity() {
             }
 
             val checkpoint = ckptFolder.findFile(name)
-            val stateFile = ckptFolder.findFile("$name.state")
+            // Indeks hanya sah jika file checkpoint pasangannya masih ada.
+            // Ini mencegah state lama melewati teks saat checkpoint sudah terhapus.
+            val stateFile = if (checkpoint != null) ckptFolder.findFile("$name.state") else null
             val inputFile = checkpoint ?: file
             if (inputFile.length() > 32_000_000L) {
                 log("[!] Lewati $name (JSON/checkpoint lebih dari 32 MB; file asli tidak diubah)")
