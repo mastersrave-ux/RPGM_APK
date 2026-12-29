@@ -2387,20 +2387,44 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun cekCsvKepanjangan() {
-        try {
-            val root = getProjectRoot() ?: return
-            val file = root.findFile("hasil_csv")?.findFile("game_messages.csv")
-            if (file == null) { log("[CSV] Hasil CSV belum tersedia."); return }
-            val rows = parseCsv(bacaFile(file) ?: return)
-            if (rows.isEmpty()) return
-            val col = rows[0].indexOf("en")
-            if (col < 0) { log("[CSV] Kolom en tidak ditemukan."); return }
-            val longRows = rows.drop(1).filter { row -> (row.getOrNull(col)?.count { it == '\n' } ?: 0) >= 4 }
-            simpanLaporan("dialog_kepanjangan.txt", longRows.joinToString("\n\n") { row ->
-                "${row.getOrNull(3).orEmpty()}\n${row.getOrNull(col).orEmpty()}"
-            })
-            log("[CSV] ${longRows.size} teks lebih dari 4 baris. Laporan: dialog_kepanjangan.txt")
-        } catch (e: Exception) { log("[CSV ERROR] ${e.message}") }
+        if (isRunning) {
+            Toast.makeText(this, "Tunggu proses lain selesai", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (projectUri == null) {
+            Toast.makeText(this, "Pilih folder proyek terlebih dahulu", Toast.LENGTH_SHORT).show()
+            return
+        }
+        isRunning = true
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    val root = getProjectRoot() ?: throw IllegalStateException("Folder proyek tidak tersedia.")
+                    val file = root.findFile("hasil_csv")?.findFile("game_messages.csv")
+                        ?: throw IllegalStateException("Hasil CSV belum tersedia.")
+                    if (file.length() > 32_000_000L) {
+                        throw IllegalStateException("CSV melebihi batas aman 32 MB.")
+                    }
+                    val csvText = bacaFile(file) ?: throw IllegalStateException("Hasil CSV tidak dapat dibaca.")
+                    val rows = parseCsv(csvText.removePrefix("\uFEFF"))
+                    if (rows.isEmpty()) throw IllegalStateException("Hasil CSV kosong.")
+                    val col = rows[0].indexOfFirst { it.trim().equals("en", ignoreCase = true) }
+                    if (col < 0) throw IllegalStateException("Kolom en tidak ditemukan.")
+                    val longRows = rows.drop(1).filter { row ->
+                        (row.getOrNull(col)?.count { it == '\n' } ?: 0) >= 4
+                    }
+                    val report = longRows.joinToString("\n\n") { row ->
+                        "${row.getOrNull(3).orEmpty()}\n${row.getOrNull(col).orEmpty()}"
+                    }
+                    simpanLaporan("dialog_kepanjangan.txt", report)
+                    log("[CSV] ${longRows.size} teks lebih dari 4 baris. Laporan: dialog_kepanjangan.txt")
+                }
+            } catch (e: Exception) {
+                log("[CSV ERROR] ${e.message ?: e.javaClass.simpleName}")
+            } finally {
+                isRunning = false
+            }
+        }
     }
 
     private fun mulaiGantiFont() {
