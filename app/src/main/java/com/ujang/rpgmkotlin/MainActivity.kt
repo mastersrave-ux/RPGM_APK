@@ -312,15 +312,16 @@ class MainActivity : AppCompatActivity() {
             setTypeface(null, android.graphics.Typeface.BOLD)
         })
         logBox = TextView(this).apply {
-            textSize = 11f
-            setPadding(8)
+            textSize = 12f
+            setPadding(10)
             setBackgroundColor(0xFF1E1E1E.toInt())
             setTextColor(0xFFEEEEEE.toInt())
         }
         val logScroll = ScrollView(this).apply {
+            isFillViewport = true
             addView(logBox)
             layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 220
+                LinearLayout.LayoutParams.MATCH_PARENT, 300
             )
         }
         root.addView(logScroll)
