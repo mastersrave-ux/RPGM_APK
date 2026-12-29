@@ -2153,21 +2153,23 @@ class MainActivity : AppCompatActivity() {
                         throw IllegalStateException("File plugin terlalu besar (maksimal 4 MB) untuk impor aman.")
                     }
                     val original = bacaFile(plugin) ?: throw IllegalStateException("Plugin asli tidak dapat dibaca.")
-                    val backupName = plugin.name + ".bak"
-                    val existingBackup = plugin.parentFile?.findFile(backupName)
-                    val backup = existingBackup ?: plugin.parentFile?.createFile("text/plain", backupName)
+                    // Jangan memakai .bak lama yang mungkin berasal dari versi plugin sebelumnya.
+                    var backupName = plugin.name + ".bak"
+                    var backupSuffix = 2
+                    while (plugin.parentFile?.findFile(backupName) != null) {
+                        backupName = plugin.name + ".bak_" + backupSuffix
+                        backupSuffix++
+                    }
+                    val backup = plugin.parentFile?.createFile("text/plain", backupName)
                         ?: throw IllegalStateException("Tidak dapat membuat backup plugin.")
-                    if (existingBackup == null) {
-                        val written = contentResolver.openOutputStream(backup.uri, "wt")?.use {
-                            it.write(original.toByteArray(Charsets.UTF_8))
-                            true
-                        } ?: false
-                        val verified = if (written) bacaFile(backup) else null
-                        if (verified != original) {
-                            throw IllegalStateException("Verifikasi backup plugin gagal. File asli tidak diubah.")
-                        }
-                    } else if (bacaFile(backup).isNullOrEmpty()) {
-                        throw IllegalStateException("Backup plugin yang sudah ada kosong. File asli tidak diubah; periksa backup secara manual.")
+                    val backupWritten = contentResolver.openOutputStream(backup.uri, "wt")?.use {
+                        it.write(original.toByteArray(Charsets.UTF_8))
+                        true
+                    } ?: false
+                    val verifiedBackup = if (backupWritten) bacaFile(backup) else null
+                    if (verifiedBackup != original) {
+                        backup.delete()
+                        throw IllegalStateException("Verifikasi backup plugin gagal. File asli tidak diubah.")
                     }
 
                     val regex = Regex("""(["'])(.*?)(?<!\\)\1""")
