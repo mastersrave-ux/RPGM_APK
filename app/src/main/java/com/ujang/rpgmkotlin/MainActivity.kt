@@ -722,21 +722,41 @@ class MainActivity : AppCompatActivity() {
                             targets.add(Target(blok, batas) { hasil ->
                                 val bersih = hasil.split(Regex("\\s+")).joinToString(" ")
                                 val baris = bungkusBarisPintar(bersih, batas).lines()
-                                while (baris.size < grup.size) {
-                                    // pad
+                                val barisFinal = baris.toMutableList()
+                                while (barisFinal.size < grup.size) barisFinal.add("")
+                                grup.forEachIndexed { idx, item ->
+                                    val p = item.getAsJsonArray("parameters") ?: JsonArray()
+                                    val newParams = JsonArray()
+                                    newParams.add(barisFinal[idx])
+                                    for (k in 1 until p.size()) newParams.add(p[k])
+                                    item.add("parameters", newParams)
                                 }
-                                grup.forEachIndexed { idx, c ->
-                                    val p = c.getAsJsonArray("parameters")
-                                    if (p != null && p.size() > 0) {
-                                        // replace
-                                        val newParams = JsonArray()
-                                        newParams.add(if (idx < baris.size) baris[idx] else "")
-                                        // keep other params if any
-                                        for (k in 1 until p.size()) newParams.add(p[k])
-                                        c.add("parameters", newParams)
-                                    }
+                                val posisiAkhir = list.indexOf(grup.last()) + 1
+                                barisFinal.drop(grup.size).forEachIndexed { offset, line ->
+                                    val extra = JsonObject()
+                                    extra.addProperty("code", 401)
+                                    extra.addProperty("indent", grup.last().get("indent")?.asInt ?: 0)
+                                    extra.add("parameters", JsonArray().apply { add(line) })
+                                    list.add(posisiAkhir + offset, extra)
                                 }
                             })
+                        }
+                        i = j
+                        continue
+                    }
+                }
+                108 -> {
+                    if (params.size() > 0 && params[0].isJsonPrimitive && params[0].asString == "選択肢ヘルプ") {
+                        var j = i + 1
+                        while (j < list.size()) {
+                            val help = list[j].asJsonObject
+                            if (help.get("code")?.asInt != 408) break
+                            val hp = help.getAsJsonArray("parameters")
+                            if (hp != null && hp.size() > 0 && hp[0].isJsonPrimitive && hp[0].asString.isNotBlank()) {
+                                val text = hp[0].asString
+                                targets.add(Target(text, null) { result -> hp.set(0, com.google.gson.JsonPrimitive(result)) })
+                            }
+                            j++
                         }
                         i = j
                         continue
@@ -809,10 +829,37 @@ class MainActivity : AppCompatActivity() {
             }
             filename == "CommonEvents.json" && data.isJsonArray -> {
                 data.asJsonArray.forEach { ev ->
-                    if (ev.isJsonObject) {
-                        ev.asJsonObject.getAsJsonArray("list")?.let {
-                            kumpulkanTargetEventList(it, targets)
-                        }
+                    if (ev.isJsonObject) ev.asJsonObject.getAsJsonArray("list")?.let { kumpulkanTargetEventList(it, targets) }
+                }
+            }
+            filename == "scenario.json" && data.isJsonObject -> {
+                data.asJsonObject.entrySet().forEach { entry ->
+                    if (entry.value.isJsonArray) kumpulkanTargetEventList(entry.value.asJsonArray, targets)
+                }
+            }
+            filename == "Troops.json" && data.isJsonArray -> {
+                data.asJsonArray.forEach { troop ->
+                    if (troop.isJsonObject) troop.asJsonObject.getAsJsonArray("pages")?.forEach { page ->
+                        if (page.isJsonObject) page.asJsonObject.getAsJsonArray("list")?.let { kumpulkanTargetEventList(it, targets) }
+                    }
+                }
+            }
+            filename == "System.json" && data.isJsonObject -> {
+                val system = data.asJsonObject
+                val terms = system.getAsJsonObject("terms")
+                val arrays = mutableListOf<JsonArray>()
+                listOf("basic", "commands", "params").forEach { key -> terms?.getAsJsonArray(key)?.let { arrays.add(it) } }
+                listOf("elements", "skillTypes", "weaponTypes", "armorTypes", "equipTypes").forEach { key -> system.getAsJsonArray(key)?.let { arrays.add(it) } }
+                arrays.forEach { array ->
+                    for (idx in 0 until array.size()) if (array[idx].isJsonPrimitive && array[idx].asString.isNotBlank()) {
+                        val text = array[idx].asString
+                        targets.add(Target(text, null) { result -> array.set(idx, com.google.gson.JsonPrimitive(result)) })
+                    }
+                }
+                terms?.getAsJsonObject("messages")?.entrySet()?.forEach { entry ->
+                    if (entry.value.isJsonPrimitive && entry.value.asString.isNotBlank()) {
+                        val text = entry.value.asString
+                        targets.add(Target(text, null) { result -> terms.getAsJsonObject("messages").addProperty(entry.key, result) })
                     }
                 }
             }
