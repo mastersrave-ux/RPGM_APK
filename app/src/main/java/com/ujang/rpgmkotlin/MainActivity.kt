@@ -1420,13 +1420,13 @@ class MainActivity : AppCompatActivity() {
 
     private suspend fun translateScenarioTree(source: DocumentFile, target: DocumentFile, key: Int, cache: MutableMap<String, String>) {
         source.listFiles()?.forEach { file ->
-            if (stopFlag) return
-            val name = file.name ?: continue
+            if (stopFlag) return@forEach
+            val name = file.name ?: return@forEach
             if (file.isDirectory) {
                 val sub = target.findFile(name) ?: target.createDirectory(name)
                 if (sub != null) translateScenarioTree(file, sub, key, cache)
             } else if (name.endsWith(".sl", true)) {
-                val bytes = contentResolver.openInputStream(file.uri)?.use { it.readBytes() } ?: continue
+                val bytes = contentResolver.openInputStream(file.uri)?.use { it.readBytes() } ?: return@forEach
                 val decoded = xorNaskah(bytes.toString(Charsets.UTF_8), key)
                 val lines = decoded.split("\n")
                 val parts = lines.map { extractNaskahParts(it) }
@@ -1465,7 +1465,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private suspend fun mulaiTerjemahTeksTersisa() {
+    private fun mulaiTerjemahTeksTersisa() {
         if (isRunning || projectUri == null) return
         isRunning = true
         stopFlag = false
