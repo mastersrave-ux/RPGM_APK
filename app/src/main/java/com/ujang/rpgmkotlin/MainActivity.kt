@@ -150,7 +150,7 @@ class MainActivity : AppCompatActivity() {
             tabMode = TabLayout.MODE_SCROLLABLE
             setBackgroundColor(0xFFE8EAF6.toInt())
         }
-        listOf("1. Translate JSON", "2. Pengisi manual.txt", "3. Scan & Plugin JS", "4. Teks Tersisa", "5. Translate CSV", "6. Cari Teks", "7. Pengganti Font").forEach {
+        listOf("1. Translate JSON", "2. Scan & Plugin JS", "3. Teks Tersisa", "4. Translate CSV", "5. Cari Teks", "6. Pengganti Font").forEach {
             tabs.addTab(tabs.newTab().setText(it))
         }
         root.addView(tabs)
@@ -212,21 +212,29 @@ class MainActivity : AppCompatActivity() {
         jsonPage.addView(ratio)
         action(jsonPage, "Mulai Translate JSON") { mulaiTranslate() }
         action(jsonPage, "Rapikan Baris di Folder hasil") { mulaiRapikan() }
-
-        // Tab 2 — manual.txt
-        val manualPage = makePage()
-        description(manualPage, "Isi ARTI kosong otomatis dengan mesin terjemahan, samakan baris gagal dengan ASLI, reset dengan backup, dan pasang hasil ke folder hasil/.")
-        action(manualPage, "1. Isi Otomatis manual.txt") { mulaiIsiManual() }
-        action(manualPage, "2. Samakan Sisa Gagal = ASLI") { mulaiSamakanManual() }
-        action(manualPage, "3. Reset Semua ARTI (Backup)") { mulaiResetManual() }
-        action(manualPage, "4. Pasang Isi manual.txt") { mulaiPasangManual() }
-        action(manualPage, "Buka petunjuk format manual.txt") {
-            AlertDialog.Builder(this).setTitle("Format manual.txt")
-                .setMessage("Setiap entri menggunakan format:\n### nomor | nama_file.json\nASLI: teks asli\nARTI: hasil terjemahan\n\nSimpan manual.txt di folder utama proyek, lalu tekan Pasang Isi manual.txt.")
-                .setPositiveButton("Mengerti", null).show()
+        action(jsonPage, "Isi Manual") {
+            val pilihan = arrayOf(
+                "Isi ARTI kosong otomatis",
+                "Samakan sisa gagal = ASLI",
+                "Reset semua ARTI (buat backup)",
+                "Petunjuk format manual.txt"
+            )
+            AlertDialog.Builder(this)
+                .setTitle("Pengelolaan manual.txt")
+                .setItems(pilihan) { _, which ->
+                    when (which) {
+                        0 -> mulaiIsiManual()
+                        1 -> mulaiSamakanManual()
+                        2 -> mulaiResetManual()
+                        3 -> AlertDialog.Builder(this).setTitle("Format manual.txt")
+                            .setMessage("Setiap entri menggunakan format:\n### nomor | nama_file.json\nASLI: teks asli\nARTI: hasil terjemahan\n\nSimpan manual.txt di folder utama proyek. Gunakan tombol Pasang manual.txt setelah pengisian selesai.")
+                            .setPositiveButton("Mengerti", null).show()
+                    }
+                }.show()
         }
+        action(jsonPage, "Pasang manual.txt ke Folder hasil") { mulaiPasangManual() }
 
-        // Tab 3 — Plugin JS
+        // Tab 2 — Plugin JS
         val jsPage = makePage()
         description(jsPage, "Scan teks, ekstrak string plugin CNTL_TranslationOverride.js, terjemahkan dengan Gemini, lalu impor kembali. Backup .bak dibuat sebelum file plugin diubah.")
         action(jsPage, "Scan Sisa Inggris") { mulaiScanSisa() }
@@ -234,14 +242,12 @@ class MainActivity : AppCompatActivity() {
         action(jsPage, "Terjemahkan teks_plugin.txt") { mulaiTerjemahPluginJs() }
         action(jsPage, "Impor TXT → Plugin JS (Backup .bak)") { mulaiImporPluginJs() }
 
-        // Tab 4 — Teks tersisa
+        // Tab 3 — Teks tersisa
         val sisaPage = makePage()
-        description(sisaPage, "Pemeriksaan teks yang belum diterjemahkan di file game. Hasil scan disimpan sebagai laporan_scan_android.txt.")
-        action(sisaPage, "Scan Sisa Teks Inggris") { mulaiScanSisa() }
+        description(sisaPage, "Terjemahkan teks misi dan naskah scenario/*.sl yang belum tercakup database utama.")
         action(sisaPage, "Terjemahkan Misi + Naskah .sl") { mulaiTerjemahTeksTersisa() }
-        action(sisaPage, "Cari Teks di Seluruh Proyek") { dialogCariTeks() }
 
-        // Tab 5 — CSV
+        // Tab 4 — CSV
         val csvPage = makePage()
         description(csvPage, "Terjemahkan kolom en pada game_messages.csv, ulangi baris yang belum berhasil, periksa dialog panjang, lalu pasang atau pulihkan file dengan backup.")
         action(csvPage, "1. Mulai Translate CSV") { mulaiTranslateCsv() }
@@ -250,12 +256,12 @@ class MainActivity : AppCompatActivity() {
         action(csvPage, "4. Pasang CSV ke Game (Backup)") { pasangCsvKeGame() }
         action(csvPage, "5. Kembalikan CSV Asli") { pulihkanCsvAsli() }
 
-        // Tab 6 — Cari teks
+        // Tab 5 — Cari teks
         val cariPage = makePage()
         description(cariPage, "Cari kata atau kalimat pada file JSON, JS, CSV, TXT, dan HTML. Hasil disimpan ke hasil_pencarian.txt.")
         action(cariPage, "Mulai Cari Teks") { dialogCariTeks() }
 
-        // Tab 7 — Pengganti Font (mengikuti alur aman Python v2.9)
+        // Tab 6 — Pengganti Font (mengikuti alur aman Python v2.9)
         val fontPage = makePage()
         description(fontPage, "Ganti semua font game dengan satu font baru. Siapkan font/fonts_game/ (font asli) dan font/font_baru/ (satu file .ttf, .otf, .woff, atau .woff2). Font asli akan diarsipkan ke ZIP dan baru dihapus setelah backup diverifikasi. Hasil font pengganti disimpan di font/hasil/.")
         action(fontPage, "Jalankan Ganti Font + Backup ZIP") { mulaiGantiFont() }
