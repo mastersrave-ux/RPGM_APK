@@ -1295,6 +1295,10 @@ class MainActivity : AppCompatActivity() {
                         if (stopFlag) return@forEachIndexed
                         val name = file.name ?: return@forEachIndexed
                         if (!(name.endsWith(".json", true) || name.endsWith(".js", true) || name.endsWith(".csv", true) || name.endsWith(".txt", true) || name.endsWith(".sl", true))) return@forEachIndexed
+                        if (file.length() > 4_000_000L) {
+                            log("[SCAN] Lewati $name (lebih dari 4 MB)")
+                            return@forEachIndexed
+                        }
                         var content = bacaFile(file) ?: return@forEachIndexed
                         if (name.endsWith(".sl", true)) {
                             if (scenarioKey == null) return@forEachIndexed
@@ -1346,6 +1350,9 @@ class MainActivity : AppCompatActivity() {
                     if (plugin == null) {
                         log("[JS] CNTL_TranslationOverride.js tidak ditemukan.")
                         return@withContext
+                    }
+                    if (plugin.length() > 4_000_000L) {
+                        throw IllegalStateException("File plugin terlalu besar (maksimal 4 MB) untuk ekstraksi aman.")
                     }
                     val source = bacaFile(plugin) ?: throw IllegalStateException("Plugin tidak dapat dibaca.")
                     source.lineSequence().forEachIndexed { _, line ->
@@ -2075,6 +2082,9 @@ class MainActivity : AppCompatActivity() {
                         if (p.size == 2 && p[0].startsWith("TX_")) p[0] to p[1] else null
                     }.toMap()
                     if (map.isEmpty()) { log("[!] Format teks_plugin.txt tidak sesuai. Ekstrak ulang."); return@withContext }
+                    if (plugin.length() > 4_000_000L) {
+                        throw IllegalStateException("File plugin terlalu besar (maksimal 4 MB) untuk impor aman.")
+                    }
                     val original = bacaFile(plugin) ?: throw IllegalStateException("Plugin asli tidak dapat dibaca.")
                     val backupName = plugin.name + ".bak"
                     val existingBackup = plugin.parentFile?.findFile(backupName)
