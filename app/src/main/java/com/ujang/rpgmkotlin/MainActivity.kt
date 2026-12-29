@@ -1171,6 +1171,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun writeJsonToHasil(folder: DocumentFile, name: String, data: JsonElement) {
         val bytes = gson.toJson(data).toByteArray(Charsets.UTF_8)
+        if (bytes.size > 32 * 1024 * 1024) {
+            throw IllegalStateException("Hasil JSON $name melebihi batas aman 32 MB; file lama tidak diubah.")
+        }
         val existing = folder.findFile(name)
         val suffix = System.currentTimeMillis().toString() + "_" + (0..9999).random().toString()
         val tempName = "$name.tmp_$suffix"
