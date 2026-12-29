@@ -366,8 +366,19 @@ class MainActivity : AppCompatActivity() {
 
     private fun readTextFile(name: String): String? {
         val file = findFile(name) ?: return null
-        return contentResolver.openInputStream(file.uri)?.use { input ->
-            BufferedReader(InputStreamReader(input, Charsets.UTF_8)).readText()
+        if (file.length() > 32L * 1024L * 1024L) {
+            log("[FILE] $name terlalu besar untuk dibaca (maksimal 32 MB).")
+            return null
+        }
+        return try {
+            val bytes = contentResolver.openInputStream(file.uri)?.use { it.readBytes() } ?: return null
+            if (bytes.size > 32 * 1024 * 1024) {
+                log("[FILE] $name melebihi batas 32 MB.")
+                null
+            } else String(bytes, Charsets.UTF_8)
+        } catch (e: Exception) {
+            log("[FILE] Gagal membaca $name: ${e.message}")
+            null
         }
     }
 
@@ -1358,9 +1369,15 @@ class MainActivity : AppCompatActivity() {
 
     private fun bacaFile(file: DocumentFile): String? {
         return try {
-            contentResolver.openInputStream(file.uri)?.use {
-                BufferedReader(InputStreamReader(it, Charsets.UTF_8)).readText()
+            if (file.length() > 32L * 1024L * 1024L) {
+                log("[!] ${file.name} terlalu besar untuk dibaca (maksimal 32 MB).")
+                return null
             }
+            val bytes = contentResolver.openInputStream(file.uri)?.use { it.readBytes() } ?: return null
+            if (bytes.size > 32 * 1024 * 1024) {
+                log("[!] ${file.name} melebihi batas 32 MB.")
+                null
+            } else String(bytes, Charsets.UTF_8)
         } catch (e: Exception) {
             log("[!] Gagal membaca ${file.name}: ${e.message}")
             null
