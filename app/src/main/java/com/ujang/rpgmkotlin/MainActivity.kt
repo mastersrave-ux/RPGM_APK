@@ -1667,7 +1667,7 @@ class MainActivity : AppCompatActivity() {
 
         scope.launch {
             try {
-                val jumlah = withContext(Dispatchers.IO) {
+                val hasilPencarian = withContext(Dispatchers.IO) {
                     val root = getProjectRoot() ?: throw IllegalStateException("Folder proyek tidak tersedia")
                     val files = mutableListOf<DocumentFile>()
                     daftarFilePencarian(root, files, 0)
@@ -1749,8 +1749,8 @@ class MainActivity : AppCompatActivity() {
                     }
                     hasil.size to stopFlag
                 }
-                val jumlah = hasil.first
-                val dihentikan = hasil.second
+                val jumlah = hasilPencarian.first
+                val dihentikan = hasilPencarian.second
                 if (dihentikan) {
                     log("[CARI] Dihentikan. $jumlah temuan parsial. hasil_pencarian.txt berhasil disimpan dan diverifikasi.")
                     statusText.text = "Pencarian dihentikan • $jumlah temuan"
