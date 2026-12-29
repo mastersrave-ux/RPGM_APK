@@ -589,7 +589,7 @@ class MainActivity : AppCompatActivity() {
                                 }
                             }
                             delay(DELAY_MS)
-                            sb.toString().ifBlank { null }
+                            sb.toString().let { value -> if (value.isBlank()) null else value }
                         }
                         401, 403 -> {
                             log("[Key ${keyIndex + 1}] Error ${response.code}, ganti key...")
