@@ -1111,6 +1111,7 @@ class MainActivity : AppCompatActivity() {
         isRunning = true
         scope.launch {
             try {
+                withContext(Dispatchers.IO) {
                 val hasilFolder = findOrCreateFolder("hasil") ?: return@launch
                 val files = hasilFolder.listFiles()
                     ?.filter { it.isFile && it.name?.endsWith(".json") == true }
@@ -1140,6 +1141,7 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
                 log("=== Selesai rapikan. Total $total blok ===")
+                }
             } finally {
                 isRunning = false
             }
@@ -1152,6 +1154,7 @@ class MainActivity : AppCompatActivity() {
         isRunning = true
         scope.launch {
             try {
+                withContext(Dispatchers.IO) {
                 val manualContent = readTextFile("manual.txt")
                 if (manualContent.isNullOrBlank()) {
                     log("[!] manual.txt kosong / tidak ada")
@@ -1210,6 +1213,7 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
                 log("=== Pasang Manual selesai. Total $totalPasang baris ===")
+                }
             } finally {
                 isRunning = false
             }
