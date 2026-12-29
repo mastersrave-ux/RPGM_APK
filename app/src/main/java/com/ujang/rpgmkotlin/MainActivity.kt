@@ -134,7 +134,7 @@ class MainActivity : AppCompatActivity() {
             setTypeface(null, android.graphics.Typeface.BOLD)
         })
         root.addView(TextView(this).apply {
-            text = "JSON + Manual + Plugin JS + Teks Tersisa + CSV + Cari Teks"
+            text = "JSON + Manual + Plugin JS + Teks Tersisa + CSV + Cari Teks + Font"
             textSize = 12f
             setTextColor(0xFF546E7A.toInt())
             setPadding(4, 0, 4, 10)
@@ -272,7 +272,7 @@ class MainActivity : AppCompatActivity() {
         })
 
         root.addView(pages, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
+            LinearLayout.LayoutParams.MATCH_PARENT, 0, 0.58f
         ))
 
         val processTitle = TextView(this).apply {
@@ -312,19 +312,25 @@ class MainActivity : AppCompatActivity() {
             setTypeface(null, android.graphics.Typeface.BOLD)
         })
         logBox = TextView(this).apply {
-            textSize = 12f
-            setPadding(10)
-            setBackgroundColor(0xFF1E1E1E.toInt())
-            setTextColor(0xFFEEEEEE.toInt())
+            textSize = 13f
+            typeface = android.graphics.Typeface.MONOSPACE
+            setPadding(12)
+            setBackgroundColor(0xFF263238.toInt())
+            setTextColor(0xFFFFFFFF.toInt())
+            setTextIsSelectable(true)
         }
         val logScroll = ScrollView(this).apply {
             isFillViewport = true
-            addView(logBox)
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 300
-            )
+            clipToPadding = false
+            setBackgroundColor(0xFF263238.toInt())
+            addView(logBox, ScrollView.LayoutParams(
+                ScrollView.LayoutParams.MATCH_PARENT,
+                ScrollView.LayoutParams.WRAP_CONTENT
+            ))
         }
-        root.addView(logScroll)
+        root.addView(logScroll, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, 0, 0.42f
+        ))
         setContentView(root)
 
         log("=== RPG Maker MV/MZ All-in-One Suite v2.9 Android ===")
@@ -366,6 +372,9 @@ class MainActivity : AppCompatActivity() {
     private fun log(msg: String) {
         runOnUiThread {
             logBox.append("${msg}\n")
+            logBox.post {
+                (logBox.parent as? ScrollView)?.fullScroll(android.view.View.FOCUS_DOWN)
+            }
         }
     }
 
