@@ -1605,26 +1605,84 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private suspend fun translateScenarioTree(source: DocumentFile, target: DocumentFile, key: Int, cache: MutableMap<String, String>) {
-        source.listFiles()?.forEach { file ->
-            if (stopFlag) return@forEach
-            val name = file.name ?: return@forEach
-            if (file.isDirectory) {
-                val sub = target.findFile(name) ?: target.createDirectory(name)
-                if (sub != null) translateScenarioTree(file, sub, key, cache)
-            } else if (name.endsWith(".sl", true)) {
-                val bytes = contentResolver.openInputStream(file.uri)?.use { it.readBytes() } ?: return@forEach
-                val decoded = xorNaskah(bytes.toString(Charsets.UTF_8), key)
-                val lines = decoded.split("\n")
-                val parts = lines.map { extractNaskahParts(it) }
-                translateSisaTexts(parts.flatten().map { it.text }, cache)
-                val translated = lines.mapIndexed { i, line -> applyNaskahParts(line, parts[i], cache) }.joinToString("\n")
-                val output = xorNaskah(translated, key).toByteArray(Charsets.UTF_8)
-                val dest = target.findFile(name) ?: target.createFile("application/octet-stream", name)
-                if (dest != null) contentResolver.openOutputStream(dest.uri, "wt")?.use { it.write(output) }
-                log("[NASKAH] $name selesai diproses.")
+    private fun verifyTreeMatches(source: DocumentFile, target: DocumentFile, depth: Int = 0): Boolean {
+        if (depth >= 24) return false
+        return try {
+            val sourceItems = source.listFiles() ?: return false
+            sourceItems.all { item ->
+                val name = item.name ?: return@all false
+                val other = target.findFile(name) ?: return@all false
+                when {
+                    item.isDirectory -> other.isDirectory && verifyTreeMatches(item, other, depth + 1)
+                    item.isFile -> {
+                        if (!other.isFile) false
+                        else {
+                            val original = contentResolver.openInputStream(item.uri)?.use { it.readBytes() }
+                            val copy = contentResolver.openInputStream(other.uri)?.use { it.readBytes() }
+                            original != null && copy != null && original.contentEquals(copy)
+                        }
+                    }
+                    else -> true
+                }
+            }
+        } catch (e: Exception) {
+            log("[NASKAH] Verifikasi folder gagal: ${e.message}")
+            false
+        }
+    }
+
+    private suspend fun translateScenarioTree(
+        source: DocumentFile,
+        target: DocumentFile,
+        key: Int,
+        cache: MutableMap<String, String>,
+        depth: Int = 0,
+        processed: IntArray = intArrayOf(0)
+    ) {
+        if (depth >= 24) {
+            log("[NASKAH] Batas kedalaman folder tercapai.")
+            return
+        }
+        val children = try { source.listFiles() } catch (e: Exception) {
+            log("[NASKAH] Gagal membaca folder ${source.name}: ${e.message}")
+            null
+        } ?: return
+        for (file in children) {
+            if (stopFlag || processed[0] >= 5000) break
+            val name = file.name ?: continue
+            try {
+                if (file.isDirectory) {
+                    val sub = target.findFile(name)?.takeIf { it.isDirectory }
+                        ?: target.createDirectory(name)
+                    if (sub != null) translateScenarioTree(file, sub, key, cache, depth + 1, processed)
+                } else if (file.isFile && name.endsWith(".sl", true)) {
+                    val bytes = contentResolver.openInputStream(file.uri)?.use { it.readBytes() }
+                    if (bytes == null || bytes.size > 16 * 1024 * 1024) {
+                        log("[NASKAH] Lewati $name: file tidak terbaca atau melebihi 16 MB.")
+                        continue
+                    }
+                    val decoded = xorNaskah(bytes.toString(Charsets.UTF_8), key)
+                    val lines = decoded.split("\n")
+                    val parts = lines.map { extractNaskahParts(it) }
+                    translateSisaTexts(parts.flatten().map { it.text }, cache)
+                    if (stopFlag) break
+                    val translated = lines.mapIndexed { i, line -> applyNaskahParts(line, parts[i], cache) }.joinToString("\n")
+                    val output = xorNaskah(translated, key).toByteArray(Charsets.UTF_8)
+                    val dest = target.findFile(name) ?: target.createFile("application/octet-stream", name)
+                    val written = dest?.let { contentResolver.openOutputStream(it.uri, "wt")?.use { out -> out.write(output); true } } ?: false
+                    val verified = if (written && dest != null) contentResolver.openInputStream(dest.uri)?.use { it.readBytes() } else null
+                    if (verified != null && verified.contentEquals(output)) {
+                        processed[0]++
+                        log("[NASKAH] $name selesai dan diverifikasi.")
+                    } else {
+                        log("[NASKAH] Gagal verifikasi hasil $name; periksa backup scenario_ori.")
+                    }
+                }
+            } catch (e: Exception) {
+                log("[NASKAH] Gagal memproses $name: ${e.message}")
             }
         }
+        if (processed[0] >= 5000) log("[NASKAH] Batas 5.000 file tercapai.")
     }
 
     private fun collectMissionTargets(element: JsonElement, setter: (JsonElement) -> Unit, out: MutableList<MissionTarget>) {
@@ -1720,9 +1778,11 @@ class MainActivity : AppCompatActivity() {
                             } else {
                                 log("[NASKAH] Backup tidak lengkap/gagal diverifikasi; file .sl tetap aman dan tidak diubah.")
                             }
-                        } else {
-                            log("[NASKAH] Menggunakan cadangan scenario_ori/ yang sudah ada.")
+                        } else if (verifyTreeMatches(scenario, original)) {
+                            log("[NASKAH] Cadangan scenario_ori/ lengkap dan cocok dengan folder sumber.")
                             translateScenarioTree(original, scenario, key, cache)
+                        } else {
+                            log("[NASKAH] Cadangan scenario_ori/ tidak cocok/tidak lengkap; file .sl tidak diubah. Periksa backup sebelum mencoba lagi.")
                         }
                     }
                 } else log("[NASKAH] Folder www/scenario atau scenario/*.sl tidak ditemukan.")
