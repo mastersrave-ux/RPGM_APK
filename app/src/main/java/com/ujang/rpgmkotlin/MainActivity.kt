@@ -321,9 +321,9 @@ class MainActivity : AppCompatActivity() {
         val logScroll = ScrollView(this).apply {
             isFillViewport = true
             clipToPadding = false
-            addView(logBox, ScrollView.LayoutParams(
-                ScrollView.LayoutParams.MATCH_PARENT,
-                ScrollView.LayoutParams.WRAP_CONTENT
+            addView(logBox, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT
             ))
         }
         root.addView(logScroll, LinearLayout.LayoutParams(
