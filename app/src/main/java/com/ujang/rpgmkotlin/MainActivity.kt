@@ -1469,7 +1469,11 @@ class MainActivity : AppCompatActivity() {
                                     } else null
                                     if (code == 108) {
                                         val params = value.asJsonObject.getAsJsonArray("parameters")
-                                        bantuan = params?.takeIf { it.size() > 0 }?.get(0)?.let { it.asString == "選択肢ヘルプ" } ?: false
+                                        val firstParam = params?.firstOrNull()
+                                        bantuan = firstParam != null &&
+                                            firstParam.isJsonPrimitive &&
+                                            firstParam.asJsonPrimitive.isString &&
+                                            firstParam.asString == "選択肢ヘルプ"
                                     } else if (code != 408) {
                                         bantuan = false
                                     }
