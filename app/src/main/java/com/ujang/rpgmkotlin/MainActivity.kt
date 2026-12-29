@@ -2070,43 +2070,108 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun mulaiTranslateCsv() {
-        stopFlag = false
         if (isRunning || projectUri == null) return
+        stopFlag = false
         isRunning = true
         scope.launch {
             try {
-                if (apiKeys.isEmpty()) loadKeysAndKamus()
-                if (apiKeys.isEmpty()) { log("[CSV] api_keys.txt belum ada atau kosong"); return@launch }
-                val root = getProjectRoot() ?: return@launch
-                val file = root.findFile("game_messages.csv")
-                if (file == null) { log("[CSV] game_messages.csv tidak ditemukan di folder utama"); return@launch }
-                val csvText = bacaFile(file) ?: return@launch
-                val rows = parseCsv(csvText.removePrefix("\uFEFF")).map { it.toMutableList() }.toMutableList()
-                if (rows.isEmpty()) { log("[CSV] File kosong"); return@launch }
-                val col = rows[0].indexOfFirst { it.trim().removePrefix("\uFEFF").equals("en", ignoreCase = true) }
-                if (col < 0) { log("[CSV] Kolom 'en' tidak ditemukan. Periksa header CSV."); return@launch }
-                val allTexts = rows.drop(1).mapNotNull { it.getOrNull(col) }.filter { it.isNotBlank() && POLA_KODE_RPGM.replace(it, "").isNotBlank() }.distinct()
-                val cache = mutableMapOf<String, String>()
-                readTextFile("cache_csv_android.json")?.let { saved ->
-                    try { JsonParser.parseString(saved).asJsonObject.entrySet().forEach { cache[it.key] = it.value.asString } }
-                    catch (_: Exception) {}
+                withContext(Dispatchers.IO) {
+                    if (apiKeys.isEmpty()) loadKeysAndKamus()
                 }
+                if (apiKeys.isEmpty()) {
+                    log("[CSV] api_keys.txt belum ada atau kosong")
+                    return@launch
+                }
+
+                val loaded = withContext(Dispatchers.IO) {
+                    val root = getProjectRoot() ?: throw IllegalStateException("Folder proyek tidak tersedia.")
+                    val file = root.findFile("game_messages.csv")
+                        ?: throw IllegalStateException("game_messages.csv tidak ditemukan di folder utama.")
+                    val csvText = bacaFile(file) ?: throw IllegalStateException("game_messages.csv tidak dapat dibaca.")
+                    val rows = parseCsv(csvText.removePrefix("\uFEFF")).map { it.toMutableList() }.toMutableList()
+                    if (rows.isEmpty()) throw IllegalStateException("File CSV kosong.")
+                    val col = rows[0].indexOfFirst {
+                        it.trim().removePrefix("\uFEFF").equals("en", ignoreCase = true)
+                    }
+                    if (col < 0) throw IllegalStateException("Kolom 'en' tidak ditemukan. Periksa header CSV.")
+                    val allTexts = rows.drop(1)
+                        .mapNotNull { it.getOrNull(col) }
+                        .filter { it.isNotBlank() && POLA_KODE_RPGM.replace(it, "").isNotBlank() }
+                        .distinct()
+                    Triple(root, rows, Pair(col, allTexts))
+                }
+                val root = loaded.first
+                val rows = loaded.second
+                val col = loaded.third.first
+                val allTexts = loaded.third.second
+
+                val cache = withContext(Dispatchers.IO) {
+                    val result = mutableMapOf<String, String>()
+                    readTextFile("cache_csv_android.json")?.let { saved ->
+                        try {
+                            JsonParser.parseString(saved).asJsonObject.entrySet().forEach { entry ->
+                                if (entry.value.isJsonPrimitive && entry.value.asJsonPrimitive.isString) {
+                                    result[entry.key] = entry.value.asString
+                                }
+                            }
+                        } catch (e: Exception) {
+                            log("[CSV] Cache tidak dapat dibaca; mulai cache baru: ${e.message}")
+                        }
+                    }
+                    result
+                }
+
                 val texts = allTexts.filter { it !in cache }
                 log("[CSV] Teks baru/perlu dicoba ulang: ${texts.size} | cache: ${cache.size}")
-                texts.chunked(25).forEachIndexed { index, batch ->
-                    if (stopFlag) return@forEachIndexed
+                var completedBatches = 0
+                val batches = texts.chunked(25)
+                for ((index, batch) in batches.withIndex()) {
+                    if (stopFlag) break
                     val translated = translateBatch(batch.map { it to 62 })
-                    batch.zip(translated).forEach { (a, b) -> if (b.isNotBlank() && b != a) cache[a] = b }
-                    tulisTeksRoot("cache_csv_android.json", gson.toJson(cache))
-                    setProgress(min((index + 1) * 25, texts.size), texts.size, "CSV")
+                    batch.zip(translated).forEach { (original, result) ->
+                        if (result.isNotBlank() && result != original) cache[original] = result
+                    }
+                    withContext(Dispatchers.IO) {
+                        tulisTeksRoot("cache_csv_android.json", gson.toJson(cache))
+                    }
+                    completedBatches = index + 1
+                    setProgress(min(completedBatches * 25, texts.size), texts.size, "CSV")
                 }
-                rows.drop(1).forEach { r -> if (r.size > col) cache[r[col]]?.let { r[col] = it } }
-                val folder = root.findFile("hasil_csv") ?: root.createDirectory("hasil_csv")
-                val out = folder?.findFile("game_messages.csv") ?: folder?.createFile("text/csv", "game_messages.csv")
-                if (out != null) contentResolver.openOutputStream(out.uri, "wt")?.use { it.write(encodeCsv(rows).toByteArray(Charsets.UTF_8)) }
-                log("[CSV] Selesai. ${cache.size} teks diterjemahkan ke hasil_csv/game_messages.csv")
-            } catch (e: Exception) { log("[CSV ERROR] ${e.message}") }
-            finally { isRunning = false }
+
+                val stopped = stopFlag
+                rows.drop(1).forEach { row ->
+                    if (row.size > col) cache[row[col]]?.let { row[col] = it }
+                }
+                withContext(Dispatchers.IO) {
+                    val folder = root.findFile("hasil_csv") ?: root.createDirectory("hasil_csv")
+                        ?: throw IllegalStateException("Gagal membuat folder hasil_csv.")
+                    val out = folder.findFile("game_messages.csv")
+                        ?: folder.createFile("text/csv", "game_messages.csv")
+                        ?: throw IllegalStateException("Gagal membuat hasil_csv/game_messages.csv.")
+                    val bytes = encodeCsv(rows).toByteArray(Charsets.UTF_8)
+                    contentResolver.openOutputStream(out.uri, "wt")?.use { stream ->
+                        stream.write(bytes)
+                        stream.flush()
+                    } ?: throw IllegalStateException("Tidak dapat menyimpan hasil CSV.")
+                    val saved = contentResolver.openInputStream(out.uri)?.use { it.readBytes() }
+                    if (saved == null || !saved.contentEquals(bytes)) {
+                        throw IllegalStateException("Verifikasi hasil CSV gagal.")
+                    }
+                }
+                if (stopped) {
+                    log("[CSV] Dihentikan. Hasil parsial disimpan dan diverifikasi di hasil_csv/game_messages.csv")
+                    statusText.text = "CSV dihentikan • hasil parsial disimpan"
+                } else {
+                    log("[CSV] Selesai. Hasil disimpan dan diverifikasi di hasil_csv/game_messages.csv")
+                    statusText.text = "Terjemahan CSV selesai"
+                }
+            } catch (e: Exception) {
+                log("[CSV ERROR] ${e.message ?: e.javaClass.simpleName}")
+                statusText.text = "Terjemahan CSV gagal"
+            } finally {
+                isRunning = false
+                setProgress(0, 0, "Siap")
+            }
         }
     }
 
