@@ -1518,7 +1518,7 @@ class MainActivity : AppCompatActivity() {
             if (rows.isEmpty()) return
             val col = rows[0].indexOf("en")
             if (col < 0) { log("[CSV] Kolom en tidak ditemukan."); return }
-            val longRows = rows.drop(1).filter { row -> row.getOrNull(col)?.count { it == '\\n' } ?: 0 >= 4 }
+            val longRows = rows.drop(1).filter { row -> row.getOrNull(col)?.count { it == '\n' } ?: 0) >= 4 }
             simpanLaporan("dialog_kepanjangan.txt", longRows.joinToString("\n\n") { row ->
                 "${row.getOrNull(3).orEmpty()}\n${row.getOrNull(col).orEmpty()}"
             })
