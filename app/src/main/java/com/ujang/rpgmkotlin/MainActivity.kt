@@ -2430,8 +2430,8 @@ class MainActivity : AppCompatActivity() {
                 }.toList()
                 if (entries.isEmpty()) { log("[!] Tidak ada entri TX_ yang dapat diterjemahkan."); return@launch }
                 val output = entries.toMutableList()
-                entries.chunked(10).forEachIndexed { index, batch ->
-                    if (stopFlag) return@forEachIndexed
+                for ((index, batch) in entries.chunked(10).withIndex()) {
+                    if (stopFlag) break
                     val results = translateBatch(batch.map { it.second to null })
                     batch.forEachIndexed { i, pair ->
                         val at = output.indexOfFirst { it.first == pair.first }
