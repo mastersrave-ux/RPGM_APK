@@ -1814,12 +1814,19 @@ class MainActivity : AppCompatActivity() {
                 if (rows.isEmpty()) { log("[CSV] File kosong"); return@launch }
                 val col = rows[0].indexOf("en")
                 if (col < 0) { log("[CSV] Kolom 'en' tidak ditemukan"); return@launch }
-                val texts = rows.drop(1).mapNotNull { it.getOrNull(col) }.filter { it.isNotBlank() && POLA_KODE_RPGM.replace(it, "").isNotBlank() }.distinct()
+                val allTexts = rows.drop(1).mapNotNull { it.getOrNull(col) }.filter { it.isNotBlank() && POLA_KODE_RPGM.replace(it, "").isNotBlank() }.distinct()
                 val cache = mutableMapOf<String, String>()
+                readTextFile("cache_csv_android.json")?.let { saved ->
+                    try { JsonParser.parseString(saved).asJsonObject.entrySet().forEach { cache[it.key] = it.value.asString } }
+                    catch (_: Exception) {}
+                }
+                val texts = allTexts.filter { it !in cache }
+                log("[CSV] Teks baru/perlu dicoba ulang: ${texts.size} | cache: ${cache.size}")
                 texts.chunked(25).forEachIndexed { index, batch ->
                     if (stopFlag) return@forEachIndexed
                     val translated = translateBatch(batch.map { it to 62 })
-                    batch.zip(translated).forEach { (a, b) -> if (b.isNotBlank()) cache[a] = b }
+                    batch.zip(translated).forEach { (a, b) -> if (b.isNotBlank() && b != a) cache[a] = b }
+                    tulisTeksRoot("cache_csv_android.json", gson.toJson(cache))
                     setProgress(min((index + 1) * 25, texts.size), texts.size, "CSV")
                 }
                 rows.drop(1).forEach { r -> if (r.size > col) cache[r[col]]?.let { r[col] = it } }
