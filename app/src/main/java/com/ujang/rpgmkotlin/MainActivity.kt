@@ -1180,17 +1180,8 @@ class MainActivity : AppCompatActivity() {
 
                 // Simpan data dan indeks setiap batch agar aman jika aplikasi ditutup.
                 writeJsonToHasil(ckptFolder, name, data)
-                val state = ckptFolder.findFile("$name.state")
-                    ?: ckptFolder.createFile("text/plain", "$name.state")
                 val stateText = idx.toString()
-                val stateSaved = state?.let {
-                    contentResolver.openOutputStream(it.uri, "wt")?.use { out ->
-                        out.write(stateText.toByteArray(Charsets.UTF_8))
-                        true
-                    } ?: false
-                } ?: false
-                val stateVerified = if (stateSaved) bacaFile(state!!) == stateText else false
-                if (!stateVerified) {
+                if (!tulisTeksCheckpointAman(ckptFolder, "$name.state", stateText)) {
                     throw IllegalStateException("Checkpoint indeks $name gagal disimpan/diverifikasi pada teks $idx. Data checkpoint tetap tersedia; hentikan proses dan coba lagi.")
                 }
                 setProgress(idx, targets.size, "$name • $idx/${targets.size}")
@@ -1266,6 +1257,50 @@ class MainActivity : AppCompatActivity() {
                 backup.renameTo(name)
             }
             throw e
+        } finally {
+            folder.findFile(tempName)?.delete()
+        }
+    }
+
+    private fun tulisTeksCheckpointAman(folder: DocumentFile, name: String, value: String): Boolean {
+        val bytes = value.toByteArray(Charsets.UTF_8)
+        val suffix = System.currentTimeMillis().toString() + "_" + (0..9999).random().toString()
+        val tempName = "$name.tmp_$suffix"
+        val backupName = "$name.bak_$suffix"
+        val temp = folder.createFile("text/plain", tempName) ?: return false
+        var backup: DocumentFile? = null
+        try {
+            contentResolver.openOutputStream(temp.uri, "wt")?.use { out ->
+                out.write(bytes)
+                out.flush()
+            } ?: return false
+            val staged = folder.findFile(tempName) ?: return false
+            val stagedText = bacaFile(staged)
+            if (stagedText != value) return false
+
+            val existing = folder.findFile(name)
+            if (existing != null) {
+                if (!existing.renameTo(backupName)) return false
+                backup = folder.findFile(backupName) ?: return false
+            }
+            if (!temp.renameTo(name)) {
+                backup?.renameTo(name)
+                return false
+            }
+            val installed = folder.findFile(name) ?: run {
+                backup?.renameTo(name)
+                return false
+            }
+            if (bacaFile(installed) != value) {
+                installed.delete()
+                backup?.renameTo(name)
+                return false
+            }
+            backup?.delete()
+            return true
+        } catch (_: Exception) {
+            if (folder.findFile(name) == null) backup?.renameTo(name)
+            return false
         } finally {
             folder.findFile(tempName)?.delete()
         }
