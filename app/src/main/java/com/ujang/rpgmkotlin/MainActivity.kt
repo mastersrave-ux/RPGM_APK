@@ -2000,25 +2000,50 @@ class MainActivity : AppCompatActivity() {
                     val translated = lines.mapIndexed { i, line -> applyNaskahParts(line, parts[i], cache) }.joinToString("\n")
                     val output = xorNaskah(translated, key).toByteArray(Charsets.UTF_8)
                     val dest = target.findFile(name) ?: target.createFile("application/octet-stream", name)
-                    val written = dest?.let { contentResolver.openOutputStream(it.uri, "wt")?.use { out -> out.write(output); true } } ?: false
-                    val verified = if (written && dest != null) contentResolver.openInputStream(dest.uri)?.use { it.readBytes() } else null
+                    if (dest == null) {
+                        log("[NASKAH] Gagal membuat file tujuan $name; file backup asli tetap aman.")
+                        continue
+                    }
+                    // Tangkap juga exception saat menulis/membaca verifikasi agar file parsial
+                    // selalu dicoba dipulihkan dari salinan scenario_ori.
+                    val written = try {
+                        contentResolver.openOutputStream(dest.uri, "wt")?.use { out ->
+                            out.write(output)
+                            out.flush()
+                            true
+                        } ?: false
+                    } catch (e: Exception) {
+                        log("[NASKAH] Penulisan $name gagal: ${e.message}")
+                        false
+                    }
+                    val verified = if (written) {
+                        try { contentResolver.openInputStream(dest.uri)?.use { it.readBytes() } }
+                        catch (e: Exception) {
+                            log("[NASKAH] Verifikasi $name gagal dibaca: ${e.message}")
+                            null
+                        }
+                    } else null
                     if (verified != null && verified.contentEquals(output)) {
                         processed[0]++
                         log("[NASKAH] $name selesai dan diverifikasi.")
                     } else {
                         // Pulihkan file target dari byte backup sumber bila pemasangan parsial/gagal.
-                        val restoredWrite = dest?.let {
-                            contentResolver.openOutputStream(it.uri, "wt")?.use { out ->
+                        val restoredWrite = try {
+                            contentResolver.openOutputStream(dest.uri, "wt")?.use { out ->
                                 out.write(bytes)
                                 out.flush()
                                 true
-                            }
-                        } ?: false
-                        val restoredBytes = if (restoredWrite && dest != null) {
-                            contentResolver.openInputStream(dest.uri)?.use { it.readBytes() }
+                            } ?: false
+                        } catch (e: Exception) {
+                            log("[NASKAH] Penulisan pemulihan $name gagal: ${e.message}")
+                            false
+                        }
+                        val restoredBytes = if (restoredWrite) {
+                            try { contentResolver.openInputStream(dest.uri)?.use { it.readBytes() } }
+                            catch (e: Exception) { null }
                         } else null
                         if (restoredBytes != null && restoredBytes.contentEquals(bytes)) {
-                            log("[NASKAH] Verifikasi hasil $name gagal; file asli berhasil dipulihkan dari scenario_ori.")
+                            log("[NASKAH] Hasil $name gagal diverifikasi; file asli berhasil dipulihkan dari scenario_ori.")
                         } else {
                             log("[NASKAH] KRITIS: hasil dan pemulihan $name gagal. Pulihkan manual dari scenario_ori.")
                         }
