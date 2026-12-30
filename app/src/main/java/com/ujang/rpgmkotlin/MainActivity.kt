@@ -2079,7 +2079,17 @@ class MainActivity : AppCompatActivity() {
                 var missionCount = 0
                 for ((index, file) in jsonFiles.withIndex()) {
                     if (stopFlag) break
+                    val name = file.name ?: continue
+                    // Periksa metadata sebelum membaca isi JSON agar file besar tidak memenuhi RAM.
+                    if (file.length() > 32L * 1024L * 1024L) {
+                        log("[MISI] Lewati $name: ukuran melebihi 32 MB.")
+                        continue
+                    }
                     val raw = bacaFile(file) ?: continue
+                    if (raw.toByteArray(Charsets.UTF_8).size > 32 * 1024 * 1024) {
+                        log("[MISI] Lewati $name: ukuran aktual melebihi 32 MB.")
+                        continue
+                    }
                     val json = try { JsonParser.parseString(raw) } catch (_: Exception) { continue }
                     val targets = mutableListOf<MissionTarget>()
                     collectMissionTargets(json, { _ -> }, targets)
@@ -2089,13 +2099,10 @@ class MainActivity : AppCompatActivity() {
                         }.filter { Regex("[A-Za-z]").containsMatchIn(it) }.toList()
                     }
                     translateSisaTexts(texts, cache)
+                    // Cache batch yang sudah selesai tetap tersimpan, tetapi jangan menulis file misi
+                    // jika pengguna meminta berhenti saat proses penerjemahan berlangsung.
+                    if (stopFlag) break
                     if (targets.isNotEmpty()) {
-                        val name = file.name ?: continue
-                        // Periksa metadata sebelum readBytes agar file raksasa tidak lebih dulu memenuhi RAM.
-                        if (file.length() > 32L * 1024L * 1024L) {
-                            log("[MISI] Lewati $name: ukuran melebihi 32 MB.")
-                            continue
-                        }
                         val originalBytes = contentResolver.openInputStream(file.uri)?.use { it.readBytes() }
                             ?: throw IllegalStateException("Gagal membaca file misi untuk backup: $name")
                         if (originalBytes.size > 32 * 1024 * 1024) {
