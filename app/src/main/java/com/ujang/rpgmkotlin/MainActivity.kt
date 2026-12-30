@@ -1190,7 +1190,9 @@ class MainActivity : AppCompatActivity() {
         try {
             contentResolver.openOutputStream(temp.uri, "wt")?.use { it.write(bytes) }
                 ?: throw IllegalStateException("Tidak dapat menulis file sementara $name.")
-            val staged = contentResolver.openInputStream(temp.uri)?.use { it.readBytes() }
+            val stagedFile = folder.findFile(tempName)
+                ?: throw IllegalStateException("File sementara $name tidak ditemukan untuk verifikasi.")
+            val staged = bacaByteTerbatas(stagedFile, 32 * 1024 * 1024)
             if (staged == null || !staged.contentEquals(bytes)) {
                 throw IllegalStateException("Verifikasi file sementara gagal: $name.")
             }
@@ -1209,7 +1211,7 @@ class MainActivity : AppCompatActivity() {
             }
             val installed = folder.findFile(name)
                 ?: throw IllegalStateException("File JSON hasil tidak ditemukan setelah pemasangan: $name.")
-            val verified = contentResolver.openInputStream(installed.uri)?.use { it.readBytes() }
+            val verified = bacaByteTerbatas(installed, 32 * 1024 * 1024)
             if (verified == null || !verified.contentEquals(bytes)) {
                 installed.delete()
                 if (backup != null && !backup.renameTo(name)) {
@@ -1777,15 +1779,18 @@ class MainActivity : AppCompatActivity() {
                     val infoHasil = if (hasil.size >= 5000) "\nPERINGATAN: Hasil dibatasi maksimal 5.000 temuan." else ""
                     val laporan = "Kata kunci: $query\nStatus: $status\nJumlah file: ${files.size}\nJumlah temuan: ${hasil.size}" +
                         infoBatas + infoHasil + ringkasanLewati + ringkasanError + "\n\n" + hasil.joinToString("\n")
+                    val reportBytes = laporan.toByteArray(Charsets.UTF_8)
+                    if (reportBytes.size > 8 * 1024 * 1024) {
+                        throw IllegalStateException("Laporan pencarian melebihi batas aman 8 MB; hasil belum ditulis.")
+                    }
                     val reportFile = root.findFile("hasil_pencarian.txt")
                         ?: root.createFile("text/plain", "hasil_pencarian.txt")
                     if (reportFile != null) {
                         contentResolver.openOutputStream(reportFile.uri, "wt")?.use {
-                            it.write(laporan.toByteArray(Charsets.UTF_8))
+                            it.write(reportBytes)
+                            it.flush()
                         } ?: throw IllegalStateException("Tidak dapat menyimpan laporan pencarian")
-                        val savedReport = contentResolver.openInputStream(reportFile.uri)?.use {
-                            it.readBytes().toString(Charsets.UTF_8)
-                        }
+                        val savedReport = bacaByteTerbatas(reportFile, 8 * 1024 * 1024)?.toString(Charsets.UTF_8)
                         if (savedReport != laporan) {
                             throw IllegalStateException("Verifikasi hasil_pencarian.txt gagal; laporan belum tersimpan utuh")
                         }
