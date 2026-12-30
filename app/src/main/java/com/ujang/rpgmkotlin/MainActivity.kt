@@ -1262,7 +1262,14 @@ class MainActivity : AppCompatActivity() {
             val prefs = getSharedPreferences("translation_checkpoint", MODE_PRIVATE)
             val prefKey = "idx_" + (projectUri?.toString().orEmpty() + "|" + name).hashCode().toUInt().toString(16)
             val stateText = stateFile?.let { bacaFile(it)?.trim() }
-            val savedIndex = if (prefs.contains(prefKey)) prefs.getInt(prefKey, 0) else stateText?.toIntOrNull()
+            // Indeks internal hanya boleh digunakan jika JSON checkpoint pasangannya ada.
+            // Jika checkpoint hilang, data yang dimuat adalah file asli: wajib mulai dari 0.
+            val savedIndex = if (checkpoint != null) {
+                if (prefs.contains(prefKey)) prefs.getInt(prefKey, 0) else stateText?.toIntOrNull()
+            } else {
+                if (prefs.contains(prefKey)) prefs.edit().remove(prefKey).commit()
+                null
+            }
             val validIndex = savedIndex != null && savedIndex in 0..targets.size
             if (checkpoint != null && savedIndex != null && !validIndex) {
                 log("[CHECKPOINT] Indeks $name tidak valid; mulai ulang dari teks pertama agar tidak ada teks yang terlewati.")
