@@ -1493,7 +1493,7 @@ class MainActivity : AppCompatActivity() {
                                         bantuan = false
                                     }
                                     if (code == 108 || code == 111 || code == 402 || (code == 408 && !bantuan)) {
-                                        return@forEachIndexed
+                                        continueIndexed
                                     }
                                     scanJson(value, "$path[$index]", source)
                                 }
