@@ -125,23 +125,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private val saveDiagnosticLauncher = registerForActivityResult(
-        ActivityResultContracts.CreateDocument("text/plain")
-    ) { uri ->
-        if (uri != null) {
-            try {
-                val source = java.io.File(filesDir, "RPGM_diagnostic_log.txt")
-                val content = if (source.exists()) source.readText(Charsets.UTF_8)
-                    else "Belum ada log aktivitas tersimpan. Jalankan proses terlebih dahulu.\n"
-                contentResolver.openOutputStream(uri)?.use { it.write(content.toByteArray(Charsets.UTF_8)) }
-                    ?: throw IllegalStateException("Tidak dapat membuka lokasi penyimpanan.")
-                Toast.makeText(this, "Log berhasil disimpan. Silakan unggah file tersebut ke chat.", Toast.LENGTH_LONG).show()
-            } catch (e: Exception) {
-                Toast.makeText(this, "Gagal mengekspor log: ${e.message}", Toast.LENGTH_LONG).show()
-            }
-        }
-    }
-
     // ===================== ON CREATE =====================
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -176,7 +159,17 @@ class MainActivity : AppCompatActivity() {
             text = "Ekspor Log Diagnostik"
             isAllCaps = false
             setOnClickListener {
-                saveDiagnosticLauncher.launch("RPGM_diagnostic_log.txt")
+                val source = java.io.File(filesDir, "RPGM_diagnostic_log.txt")
+                val content = if (source.exists()) source.readText(Charsets.UTF_8)
+                    else "Belum ada log aktivitas tersimpan. Jalankan proses terlebih dahulu.\\n"
+                val rootFolder = getProjectRoot()
+                if (rootFolder == null) {
+                    Toast.makeText(this@MainActivity, "Folder proyek belum dipilih. Pilih folder /storage/emulated/0/RPGM_Translate/ terlebih dahulu.", Toast.LENGTH_LONG).show()
+                } else if (writeTextFile(rootFolder, "RPGM_diagnostic_log.txt", content)) {
+                    Toast.makeText(this@MainActivity, "Log disimpan di folder proyek: RPGM_diagnostic_log.txt", Toast.LENGTH_LONG).show()
+                } else {
+                    Toast.makeText(this@MainActivity, "Gagal menulis log ke folder proyek. Periksa izin folder proyek.", Toast.LENGTH_LONG).show()
+                }
             }
         })
 
