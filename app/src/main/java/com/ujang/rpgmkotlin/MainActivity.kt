@@ -1244,7 +1244,7 @@ class MainActivity : AppCompatActivity() {
                 var total = 0
                 files.forEachIndexed { i, file ->
                     setProgress(i + 1, files.size, file.name ?: "")
-                    val name = file.name ?: continue
+                    val name = file.name ?: return@forEachIndexed
                     if (file.length() > 32_000_000L) {
                         log("[RAPI] Lewati $name (lebih dari 32 MB)")
                         return@forEachIndexed
@@ -1520,9 +1520,9 @@ class MainActivity : AppCompatActivity() {
                         val name = file.name ?: continue
                         if (file.length() > 4_000_000L) {
                             log("[SCAN] Lewati $name (lebih dari 4 MB)")
-                            return@forEach
+                            continue
                         }
-                        val content = bacaFile(file) ?: return@forEach
+                        val content = bacaFile(file) ?: continue
                         try {
                             scanJson(JsonParser.parseString(content.removePrefix("\uFEFF")), "", name)
                         } catch (e: Exception) {
@@ -1538,12 +1538,12 @@ class MainActivity : AppCompatActivity() {
                     for (file in scenarioFiles) {
                         if (stopFlag) break
                         val name = file.name ?: continue
-                        if (scenarioKey == null) return@forEach
+                        if (scenarioKey == null) continue
                         if (file.length() > 4_000_000L) {
                             log("[SCAN] Lewati $name (lebih dari 4 MB)")
                             return@forEach
                         }
-                        val raw = bacaFile(file) ?: return@forEach
+                        val raw = bacaFile(file) ?: continue
                         val decoded = xorNaskah(raw, scenarioKey)
                         decoded.lineSequence().forEachIndexed { lineIndex, line ->
                             extractNaskahParts(line).forEach { part ->
@@ -2090,7 +2090,7 @@ class MainActivity : AppCompatActivity() {
                     }
                     translateSisaTexts(texts, cache)
                     if (targets.isNotEmpty()) {
-                        val name = file.name ?: return@forEachIndexed
+                        val name = file.name ?: continue
                         // Periksa metadata sebelum readBytes agar file raksasa tidak lebih dulu memenuhi RAM.
                         if (file.length() > 32L * 1024L * 1024L) {
                             log("[MISI] Lewati $name: ukuran melebihi 32 MB.")
@@ -2100,7 +2100,7 @@ class MainActivity : AppCompatActivity() {
                             ?: throw IllegalStateException("Gagal membaca file misi untuk backup: $name")
                         if (originalBytes.size > 32 * 1024 * 1024) {
                             log("[MISI] Lewati $name: ukuran aktual melebihi 32 MB.")
-                            return@forEachIndexed
+                            continue
                         }
                         val existingBackup = file.parentFile?.findFile(name + ".bak_mission")
                         val backup = existingBackup
