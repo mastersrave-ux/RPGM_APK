@@ -1318,27 +1318,33 @@ class MainActivity : AppCompatActivity() {
                 var totalPasang = 0
 
                 entries.forEach { (filename, map) ->
-                    val file = hasilFolder.findFile(filename) ?: return@forEach
-                    val jsonText = contentResolver.openInputStream(file.uri)?.use {
-                        BufferedReader(InputStreamReader(it)).readText()
-                    } ?: return@forEach
-
-                    val data = JsonParser.parseString(jsonText)
-                    val targets = kumpulkanSemuaTarget(filename, data)
-                    var pasang = 0
-                    targets.forEach { t ->
-                        val kunci = t.teks.split(Regex("\\s+")).joinToString(" ")
-                        val arti = map[kunci]
-                        if (arti != null) {
-                            val final = if (t.lebar != null) bungkusBarisPintar(arti, t.lebar) else arti
-                            t.apply(final)
-                            pasang++
+                    try {
+                        val file = hasilFolder.findFile(filename) ?: return@forEach
+                        if (file.length() > 32L * 1024L * 1024L) {
+                            log("[MANUAL] Lewati $filename: ukuran melebihi 32 MB.")
+                            return@forEach
                         }
-                    }
-                    if (pasang > 0) {
-                        writeJsonToHasil(hasilFolder, filename, data)
-                        totalPasang += pasang
-                        log("[MANUAL] $filename: $pasang baris terpasang")
+                        val jsonText = bacaFile(file)
+                            ?: throw IllegalStateException("File hasil tidak dapat dibaca.")
+                        val data = JsonParser.parseString(jsonText)
+                        val targets = kumpulkanSemuaTarget(filename, data)
+                        var pasang = 0
+                        targets.forEach { t ->
+                            val kunci = t.teks.split(Regex("\\s+")).joinToString(" ")
+                            val arti = map[kunci]
+                            if (arti != null) {
+                                val final = if (t.lebar != null) bungkusBarisPintar(arti, t.lebar) else arti
+                                t.apply(final)
+                                pasang++
+                            }
+                        }
+                        if (pasang > 0) {
+                            writeJsonToHasil(hasilFolder, filename, data)
+                            totalPasang += pasang
+                            log("[MANUAL] $filename: $pasang baris terpasang")
+                        }
+                    } catch (e: Exception) {
+                        log("[MANUAL ERROR] $filename dilewati: ${e.message ?: e.javaClass.simpleName}")
                     }
                 }
                 log("=== Pasang Manual selesai. Total $totalPasang baris ===")
