@@ -2172,11 +2172,12 @@ class MainActivity : AppCompatActivity() {
                         log("[MISI] Lewati $name: ukuran melebihi 32 MB.")
                         continue
                     }
-                    val raw = bacaFile(file) ?: continue
-                    if (raw.toByteArray(Charsets.UTF_8).size > 32 * 1024 * 1024) {
-                        log("[MISI] Lewati $name: ukuran aktual melebihi 32 MB.")
+                    val originalBytes = bacaByteTerbatas(file, 32 * 1024 * 1024)
+                    if (originalBytes == null) {
+                        log("[MISI] Lewati $name: file tidak terbaca atau ukuran aktual melebihi 32 MB.")
                         continue
                     }
+                    val raw = originalBytes.toString(Charsets.UTF_8)
                     val json = try { JsonParser.parseString(raw) } catch (_: Exception) { continue }
                     val targets = mutableListOf<MissionTarget>()
                     collectMissionTargets(json, { _ -> }, targets)
@@ -2190,12 +2191,6 @@ class MainActivity : AppCompatActivity() {
                     // jika pengguna meminta berhenti saat proses penerjemahan berlangsung.
                     if (stopFlag) break
                     if (targets.isNotEmpty()) {
-                        val originalBytes = contentResolver.openInputStream(file.uri)?.use { it.readBytes() }
-                            ?: throw IllegalStateException("Gagal membaca file misi untuk backup: $name")
-                        if (originalBytes.size > 32 * 1024 * 1024) {
-                            log("[MISI] Lewati $name: ukuran aktual melebihi 32 MB.")
-                            continue
-                        }
                         val existingBackup = file.parentFile?.findFile(name + ".bak_mission")
                         val backup = existingBackup
                             ?: file.parentFile?.createFile("application/json", name + ".bak_mission")
@@ -2206,7 +2201,7 @@ class MainActivity : AppCompatActivity() {
                                 it.flush()
                                 true
                             } ?: false
-                            val backupCheck = if (backupWritten) contentResolver.openInputStream(backup.uri)?.use { it.readBytes() } else null
+                            val backupCheck = if (backupWritten) bacaByteTerbatas(backup, 32 * 1024 * 1024) else null
                             if (backupCheck == null || !backupCheck.contentEquals(originalBytes)) {
                                 throw IllegalStateException("Backup misi gagal diverifikasi; file asli tidak diubah: $name")
                             }
@@ -2214,13 +2209,16 @@ class MainActivity : AppCompatActivity() {
                             if (backup.length() <= 0L || backup.length() > 32L * 1024L * 1024L) {
                                 throw IllegalStateException("Backup misi lama kosong atau melebihi 32 MB; tidak ditimpa: $name")
                             }
-                            val backupCheck = contentResolver.openInputStream(backup.uri)?.use { it.readBytes() }
-                            if (backupCheck == null || backupCheck.isEmpty() || backupCheck.size > 32 * 1024 * 1024) {
+                            val backupCheck = bacaByteTerbatas(backup, 32 * 1024 * 1024)
+                            if (backupCheck == null || backupCheck.isEmpty()) {
                                 throw IllegalStateException("Backup misi lama tidak dapat diverifikasi; tidak ditimpa: $name")
                             }
                         }
                         targets.forEach { it.apply(translateMissionValue(it.text, cache)) }
                         val updatedBytes = gson.toJson(json).toByteArray(Charsets.UTF_8)
+                        if (updatedBytes.size > 32 * 1024 * 1024) {
+                            throw IllegalStateException("Hasil JSON melebihi batas 32 MB; file asli tidak diubah: $name")
+                        }
                         val writeError = try {
                             val written = contentResolver.openOutputStream(file.uri, "wt")?.use {
                                 it.write(updatedBytes)
@@ -2228,7 +2226,7 @@ class MainActivity : AppCompatActivity() {
                                 true
                             } ?: false
                             if (!written) "Output stream tidak tersedia." else {
-                                val verified = contentResolver.openInputStream(file.uri)?.use { it.readBytes() }
+                                val verified = bacaByteTerbatas(file, 32 * 1024 * 1024)
                                 if (verified == null || !verified.contentEquals(updatedBytes)) {
                                     "Verifikasi hasil tulis tidak cocok."
                                 } else null
@@ -2242,7 +2240,7 @@ class MainActivity : AppCompatActivity() {
                                     it.write(originalBytes)
                                     it.flush()
                                 }
-                                contentResolver.openInputStream(file.uri)?.use { it.readBytes() }
+                                bacaByteTerbatas(file, 32 * 1024 * 1024)
                             } catch (restoreError: Exception) {
                                 log("[MISI] Pemulihan $name gagal: ${restoreError.message}")
                                 null
