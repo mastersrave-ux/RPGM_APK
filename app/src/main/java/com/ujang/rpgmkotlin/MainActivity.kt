@@ -1907,6 +1907,30 @@ class MainActivity : AppCompatActivity() {
         return result
     }
 
+    // Baca file backup secara bertahap agar metadata ukuran SAF yang keliru
+    // tidak menyebabkan readBytes() menghabiskan RAM sebelum batas diperiksa.
+    private fun bacaByteTerbatas(file: DocumentFile, batas: Int): ByteArray? {
+        if (batas < 0 || file.length() > batas.toLong()) return null
+        return try {
+            contentResolver.openInputStream(file.uri)?.use { input ->
+                val output = java.io.ByteArrayOutputStream(min(batas, 8192))
+                val buffer = ByteArray(8192)
+                var total = 0
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    if (total > batas - count) return null
+                    output.write(buffer, 0, count)
+                    total += count
+                }
+                output.toByteArray()
+            }
+        } catch (e: Exception) {
+            log("[FILE] Gagal membaca file berbatas: ${e.message}")
+            null
+        }
+    }
+
     private fun copyTreeSaf(source: DocumentFile, destination: DocumentFile, depth: Int = 0): Boolean {
         if (depth >= 24) {
             log("[NASKAH] Batas kedalaman folder backup tercapai.")
@@ -1927,18 +1951,21 @@ class MainActivity : AppCompatActivity() {
                         log("[NASKAH] File terlalu besar untuk dicadangkan dengan aman: $name")
                         return@all false
                     }
-                    val bytes = contentResolver.openInputStream(child.uri)?.use { it.readBytes() }
+                    val bytes = bacaByteTerbatas(child, 64 * 1024 * 1024)
                         ?: return@all false
-                    if (bytes.size > 64 * 1024 * 1024) return@all false
                     val existing = destination.findFile(name)
                     val target = existing ?: destination.createFile("application/octet-stream", name)
                         ?: return@all false
                     if (existing != null) {
-                        val current = contentResolver.openInputStream(target.uri)?.use { it.readBytes() }
+                        val current = bacaByteTerbatas(target, 64 * 1024 * 1024)
                         current != null && current.contentEquals(bytes)
                     } else {
-                        val written = contentResolver.openOutputStream(target.uri, "w")?.use { it.write(bytes); true } ?: false
-                        val verified = contentResolver.openInputStream(target.uri)?.use { it.readBytes() }
+                        val written = contentResolver.openOutputStream(target.uri, "w")?.use { out ->
+                            out.write(bytes)
+                            out.flush()
+                            true
+                        } ?: false
+                        val verified = if (written) bacaByteTerbatas(target, 64 * 1024 * 1024) else null
                         written && verified != null && verified.contentEquals(bytes)
                     }
                 } else true
