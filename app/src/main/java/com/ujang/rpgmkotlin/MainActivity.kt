@@ -2219,8 +2219,13 @@ class MainActivity : AppCompatActivity() {
                         } else if (verifyTreeStructure(scenario, original)) {
                             log("[NASKAH] Struktur scenario_ori/ lengkap; backup asli digunakan untuk proses ulang.")
                             translateScenarioTree(original, scenario, key, cache)
+                        } else if (copyTreeSaf(scenario, original) && verifyTreeStructure(scenario, original)) {
+                            // Lengkapi backup parsial yang tertinggal dari proses sebelumnya.
+                            // copyTreeSaf membandingkan file yang sudah ada dan tidak menimpanya jika berbeda.
+                            log("[NASKAH] Backup parsial berhasil dilengkapi dan diverifikasi: scenario_ori/")
+                            translateScenarioTree(original, scenario, key, cache)
                         } else {
-                            log("[NASKAH] Cadangan scenario_ori/ tidak cocok/tidak lengkap; file .sl tidak diubah. Periksa backup sebelum mencoba lagi.")
+                            log("[NASKAH] Cadangan scenario_ori/ tidak cocok/tidak lengkap dan tidak dapat dilengkapi dengan aman; file .sl tidak diubah. Periksa backup sebelum mencoba lagi.")
                         }
                     }
                 } else log("[NASKAH] Folder www/scenario atau scenario/*.sl tidak ditemukan.")
