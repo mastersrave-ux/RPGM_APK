@@ -2650,8 +2650,33 @@ class MainActivity : AppCompatActivity() {
                 return false
             }
         } else ""
-        val known = current.lines().filter { it.startsWith("ASLI:") }.map { it.removePrefix("ASLI:").trim() }.toSet()
-        val pending = texts.distinct().filter { it.isNotBlank() && it !in known }
+        // Duplikat harus diperiksa per nama file + teks ASLI, bukan teks saja.
+        // Teks identik pada Map070.json dan CommonEvents.json adalah entri berbeda.
+        val known = mutableSetOf<Pair<String, String>>()
+        var activeFilename: String? = null
+        var activeAsli: String? = null
+        current.lines().forEach { line ->
+            when {
+                line.startsWith("### ") && "|" in line -> {
+                    activeFilename = line.substringAfter("|").trim()
+                    activeAsli = null
+                }
+                line.startsWith("ASLI:") -> {
+                    activeAsli = line.removePrefix("ASLI:").trim()
+                }
+                line.startsWith("ARTI:") -> {
+                    val filenameInEntry = activeFilename
+                    val sourceInEntry = activeAsli
+                    if (filenameInEntry != null && sourceInEntry != null) {
+                        known.add(filenameInEntry to sourceInEntry)
+                    }
+                    activeAsli = null
+                }
+            }
+        }
+        val pending = texts.distinct().filter {
+            it.isNotBlank() && (filename to it.trim()) !in known
+        }
         if (pending.isEmpty()) return true
         val start = current.lines().count { it.startsWith("### ") } + 1
         val extra = pending.mapIndexed { index, text ->
