@@ -1320,7 +1320,6 @@ class MainActivity : AppCompatActivity() {
                             0
                         }
                     }
-                }
             } else {
                 if (prefs.contains(prefKey)) prefs.edit().remove(prefKey).commit()
                 null
