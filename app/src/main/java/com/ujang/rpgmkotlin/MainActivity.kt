@@ -400,7 +400,53 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private val diagnosticLock = Any()
+
+    private fun catatLogPermanen(msg: String) {
+        try {
+            synchronized(diagnosticLock) {
+                val file = java.io.File(filesDir, "RPGM_diagnostic_log.txt")
+                java.io.FileOutputStream(file, true).use { out ->
+                    out.write(("${System.currentTimeMillis()} | ${msg}\n").toByteArray(Charsets.UTF_8))
+                    out.flush()
+                }
+            }
+        } catch (_: Exception) {
+            // Logging tidak boleh menghentikan proses utama.
+        }
+    }
+
+    private fun eksporLogDiagnostik(alasan: String) {
+        try {
+            val file = java.io.File(filesDir, "RPGM_diagnostic_log.txt")
+            val existing = if (file.exists()) file.readText(Charsets.UTF_8) else ""
+            val report = buildString {
+                append("=== RPGM SUITE DIAGNOSTIC REPORT ===\n")
+                append("Waktu ekspor: ${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US).format(java.util.Date())}\n")
+                append("Versi Android: ${android.os.Build.VERSION.RELEASE} (SDK ${android.os.Build.VERSION.SDK_INT})\n")
+                append("Perangkat: ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}\n")
+                append("Alasan ekspor: $alasan\n")
+                append("Folder proyek dipilih: ${projectUri != null}\n")
+                append("URI proyek: ${projectUri?.toString() ?: "tidak tersedia"}\n")
+                append("API key terdeteksi: ${apiKeys.size} (nilai key tidak dicatat)\n")
+                append("===================================\n")
+                append(existing)
+            }
+            val root = getProjectRoot()
+            val exported = root != null && writeTextFile(root, "RPGM_diagnostic_log.txt", report)
+            if (exported) {
+                runOnUiThread { Toast.makeText(this, "Log diagnostik tersimpan di folder game: RPGM_diagnostic_log.txt", Toast.LENGTH_LONG).show() }
+            } else {
+                // Salinan internal tetap tersedia walau folder proyek menolak penulisan.
+                runOnUiThread { Toast.makeText(this, "Log tersimpan di penyimpanan internal aplikasi, tetapi gagal diekspor ke folder game.", Toast.LENGTH_LONG).show() }
+            }
+        } catch (_: Exception) {
+            // Jangan biarkan kegagalan ekspor log menutupi error asli.
+        }
+    }
+
     private fun log(msg: String) {
+        catatLogPermanen(msg)
         runOnUiThread {
             logBox.append("${msg}\n")
             val lines = logBox.text?.toString()?.lines().orEmpty()
@@ -1083,7 +1129,10 @@ class MainActivity : AppCompatActivity() {
             } catch (e: Exception) {
                 val detail = e.message ?: e.javaClass.simpleName
                 log("[ERROR] $detail")
-                showTaskPopup("Translate mengalami error", "$detail\\n\\nPeriksa panel log. File checkpoint tetap dapat digunakan untuk melanjutkan jika tersedia.")
+                log("[ERROR] Tipe exception: ${e.javaClass.name}")
+                log("[ERROR] Stack trace: " + e.stackTraceToString())
+                eksporLogDiagnostik("Translate gagal: $detail")
+                showTaskPopup("Translate mengalami error", "$detail\\n\\nLaporan RPGM_diagnostic_log.txt disimpan di folder game jika izin penyimpanan mengizinkan.")
             } finally {
                 isRunning = false
                 statusText.text = if (stopFlag) "Dihentikan" else "Selesai"
