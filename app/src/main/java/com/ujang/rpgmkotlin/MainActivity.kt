@@ -412,18 +412,37 @@ class MainActivity : AppCompatActivity() {
                 }
             if (restoredUri != null && hasPersistedGrant) {
                 projectUri = restoredUri
-                log("[FOLDER] Folder proyek sebelumnya dipulihkan otomatis.")
-                statusText.text = "Memuat folder proyek..."
+                log("[FOLDER] Izin folder proyek sebelumnya ditemukan.")
+                statusText.text = "Memeriksa folder proyek..."
                 configJob = scope.launch {
                     try {
+                        val folderStatus = withContext(Dispatchers.IO) {
+                            val root = DocumentFile.fromTreeUri(this@MainActivity, restoredUri)
+                                ?: throw IllegalStateException("URI folder tidak dapat dibuka.")
+                            if (!root.exists() || !root.isDirectory || !root.canRead()) {
+                                throw IllegalStateException("Folder tidak ditemukan atau izin baca tidak tersedia.")
+                            }
+                            val checkpointFolder = root.findFile("temp_checkpoint")
+                            val checkpointCount = checkpointFolder?.listFiles()
+                                ?.count { it.isFile && it.name?.endsWith(".json", true) == true } ?: 0
+                            val resultFolder = root.findFile("hasil")
+                            val resultCount = resultFolder?.listFiles()
+                                ?.count { it.isFile && it.name?.endsWith(".json", true) == true } ?: 0
+                            Triple(root.name ?: "folder proyek", checkpointCount, resultCount)
+                        }
                         withContext(Dispatchers.IO) { loadKeysAndKamus() }
                         statusText.text = "Folder siap"
-                        log("[FOLDER] Folder proyek siap digunakan.")
+                        log("[FOLDER] ${folderStatus.first} berhasil dipulihkan dan dapat dibaca.")
+                        log("[CHECKPOINT] Ditemukan ${folderStatus.second} file checkpoint JSON di temp_checkpoint; ${folderStatus.third} file JSON di hasil.")
+                        if (folderStatus.second > 0) {
+                            log("[CHECKPOINT] Data checkpoint dipertahankan. Jalankan Translate JSON untuk melanjutkan proses.")
+                        }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        statusText.text = "Folder dipulihkan; konfigurasi gagal"
-                        log("[KONFIGURASI ERROR] ${e.message ?: e.javaClass.simpleName}")
+                        statusText.text = "Folder perlu dipilih ulang"
+                        projectUri = null
+                        log("[FOLDER ERROR] Folder tersimpan tidak dapat diakses: ${e.message ?: e.javaClass.simpleName}. Pilih folder kembali; data tidak dihapus.")
                     }
                 }
             } else {
