@@ -365,11 +365,11 @@ class MainActivity : AppCompatActivity() {
             return null
         }
         return try {
-            val bytes = contentResolver.openInputStream(file.uri)?.use { it.readBytes() } ?: return null
-            if (bytes.size > 32 * 1024 * 1024) {
-                log("[FILE] $name melebihi batas 32 MB.")
-                null
-            } else String(bytes, Charsets.UTF_8)
+            val bytes = bacaByteTerbatas(file, 32 * 1024 * 1024) ?: run {
+                log("[FILE] $name tidak terbaca atau melebihi batas 32 MB.")
+                return null
+            }
+            String(bytes, Charsets.UTF_8)
         } catch (e: Exception) {
             log("[FILE] Gagal membaca $name: ${e.message}")
             null
@@ -387,7 +387,7 @@ class MainActivity : AppCompatActivity() {
                 true
             } ?: false
             if (!written) return false
-            val verified = contentResolver.openInputStream(file.uri)?.use { it.readBytes() }
+            val verified = bacaByteTerbatas(file, 32 * 1024 * 1024)
             verified != null && verified.contentEquals(bytes)
         } catch (e: Exception) {
             log("[FILE] Gagal menulis/verifikasi $name: ${e.message}")
@@ -1419,11 +1419,11 @@ class MainActivity : AppCompatActivity() {
                 if (logErrors) log("[!] ${file.name} terlalu besar untuk dibaca (maksimal 32 MB).")
                 return null
             }
-            val bytes = contentResolver.openInputStream(file.uri)?.use { it.readBytes() } ?: return null
-            if (bytes.size > 32 * 1024 * 1024) {
-                if (logErrors) log("[!] ${file.name} melebihi batas 32 MB.")
-                null
-            } else String(bytes, Charsets.UTF_8)
+            val bytes = bacaByteTerbatas(file, 32 * 1024 * 1024) ?: run {
+                if (logErrors) log("[!] ${file.name} tidak terbaca atau melebihi batas 32 MB.")
+                return null
+            }
+            String(bytes, Charsets.UTF_8)
         } catch (e: Exception) {
             if (logErrors) log("[!] Gagal membaca ${file.name}: ${e.message}")
             null
@@ -2324,7 +2324,7 @@ class MainActivity : AppCompatActivity() {
                 true
             } ?: false
             if (!written) return false
-            val verified = contentResolver.openInputStream(file.uri)?.use { it.readBytes() }
+            val verified = bacaByteTerbatas(file, 32 * 1024 * 1024)
             verified != null && verified.contentEquals(bytes)
         } catch (e: Exception) {
             log("[FILE] Gagal menulis/verifikasi $name: ${e.message}")
@@ -2732,10 +2732,10 @@ class MainActivity : AppCompatActivity() {
                             if (source.length() > batasCsv || target.length() > batasCsv) {
                                 throw IllegalStateException("CSV melebihi batas aman 32 MB.")
                             }
-                            val sourceBytes = contentResolver.openInputStream(source.uri)?.use { it.readBytes() }
-                                ?: throw IllegalStateException("Hasil CSV tidak dapat dibaca.")
-                            val originalBytes = contentResolver.openInputStream(target.uri)?.use { it.readBytes() }
-                                ?: throw IllegalStateException("CSV saat ini tidak dapat dibaca.")
+                            val sourceBytes = bacaByteTerbatas(source, 32 * 1024 * 1024)
+                                ?: throw IllegalStateException("Hasil CSV tidak terbaca atau melebihi 32 MB.")
+                            val originalBytes = bacaByteTerbatas(target, 32 * 1024 * 1024)
+                                ?: throw IllegalStateException("CSV saat ini tidak terbaca atau melebihi 32 MB.")
                             if (sourceBytes.size > batasCsv || originalBytes.size > batasCsv) {
                                 throw IllegalStateException("Ukuran aktual CSV melebihi batas aman 32 MB.")
                             }
@@ -2747,7 +2747,7 @@ class MainActivity : AppCompatActivity() {
                                 try {
                                     contentResolver.openOutputStream(backup.uri, "wt")?.use { it.write(originalBytes); it.flush() }
                                         ?: throw IllegalStateException("Gagal menulis backup CSV.")
-                                    val verifiedBackup = contentResolver.openInputStream(backup.uri)?.use { it.readBytes() }
+                                    val verifiedBackup = bacaByteTerbatas(backup, 32 * 1024 * 1024)
                                     if (verifiedBackup == null || !verifiedBackup.contentEquals(originalBytes)) {
                                         throw IllegalStateException("Verifikasi backup gagal.")
                                     }
@@ -2768,7 +2768,7 @@ class MainActivity : AppCompatActivity() {
                             try {
                                 contentResolver.openOutputStream(target.uri, "wt")?.use { it.write(sourceBytes) }
                                     ?: throw IllegalStateException("Gagal memasang hasil CSV.")
-                                val installed = contentResolver.openInputStream(target.uri)?.use { it.readBytes() }
+                                val installed = bacaByteTerbatas(target, 32 * 1024 * 1024)
                                 if (installed == null || !installed.contentEquals(sourceBytes)) {
                                     throw IllegalStateException("Verifikasi hasil pemasangan gagal.")
                                 }
@@ -2779,7 +2779,7 @@ class MainActivity : AppCompatActivity() {
                                         out.write(originalBytes)
                                         out.flush()
                                     } ?: throw IllegalStateException("Tidak dapat membuka file untuk pemulihan.")
-                                    val restored = contentResolver.openInputStream(target.uri)?.use { it.readBytes() }
+                                    val restored = bacaByteTerbatas(target, 32 * 1024 * 1024)
                                     if (restored == null || !restored.contentEquals(originalBytes)) {
                                         throw IllegalStateException("Pemulihan otomatis tidak terverifikasi.")
                                     }
@@ -2823,10 +2823,10 @@ class MainActivity : AppCompatActivity() {
                     if (backup.length() > batasCsv || target.length() > batasCsv) {
                         throw IllegalStateException("CSV melebihi batas aman 32 MB.")
                     }
-                    val bytes = contentResolver.openInputStream(backup.uri)?.use { it.readBytes() }
-                        ?: throw IllegalStateException("Backup CSV tidak dapat dibaca.")
-                    val previous = contentResolver.openInputStream(target.uri)?.use { it.readBytes() }
-                        ?: throw IllegalStateException("CSV saat ini tidak dapat dibaca.")
+                    val bytes = bacaByteTerbatas(backup, 32 * 1024 * 1024)
+                        ?: throw IllegalStateException("Backup CSV tidak terbaca atau melebihi 32 MB.")
+                    val previous = bacaByteTerbatas(target, 32 * 1024 * 1024)
+                        ?: throw IllegalStateException("CSV saat ini tidak terbaca atau melebihi 32 MB.")
                     if (bytes.size > batasCsv || previous.size > batasCsv) {
                         throw IllegalStateException("Ukuran aktual CSV melebihi batas aman 32 MB.")
                     }
@@ -2844,7 +2844,7 @@ class MainActivity : AppCompatActivity() {
                                 out.write(previous)
                                 out.flush()
                             } ?: throw IllegalStateException("Tidak dapat membuka file untuk rollback.")
-                            val rolledBack = contentResolver.openInputStream(target.uri)?.use { it.readBytes() }
+                            val rolledBack = bacaByteTerbatas(target, 32 * 1024 * 1024)
                             if (rolledBack == null || !rolledBack.contentEquals(previous)) {
                                 throw IllegalStateException("Rollback tidak terverifikasi.")
                             }
@@ -2998,7 +2998,7 @@ class MainActivity : AppCompatActivity() {
                         stream.write(bytes)
                         stream.flush()
                     } ?: throw IllegalStateException("Tidak dapat menyimpan hasil CSV.")
-                    val saved = contentResolver.openInputStream(out.uri)?.use { it.readBytes() }
+                    val saved = bacaByteTerbatas(out, 32 * 1024 * 1024)
                     if (saved == null || !saved.contentEquals(bytes)) {
                         throw IllegalStateException("Verifikasi hasil CSV gagal.")
                     }
