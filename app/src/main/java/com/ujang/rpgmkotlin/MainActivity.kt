@@ -1039,6 +1039,8 @@ class MainActivity : AppCompatActivity() {
                     return@launch
                 }
                 prosesTranslate()
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 log("[ERROR] ${e.message}")
             } finally {
