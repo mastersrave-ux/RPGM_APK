@@ -125,6 +125,16 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun startTranslationKeepAlive() {
+        ContextCompat.startForegroundService(this, Intent(this, TranslationKeepAliveService::class.java))
+        log("[SERVICE] Foreground service + CPU wake lock dimulai.")
+    }
+
+    private fun stopTranslationKeepAlive() {
+        stopService(Intent(this, TranslationKeepAliveService::class.java))
+        log("[SERVICE] Layanan latar dihentikan.")
+    }
+
     // ===================== ON CREATE =====================
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -1160,6 +1170,7 @@ class MainActivity : AppCompatActivity() {
         }
         isRunning = true
         stopFlag = false
+        startTranslationKeepAlive()
         scope.launch {
             try {
                 // Tunggu pemuatan konfigurasi dari pemilihan folder agar tidak terjadi race.
@@ -1182,6 +1193,7 @@ class MainActivity : AppCompatActivity() {
                 eksporLogDiagnostik("Translate gagal: $detail")
                 showTaskPopup("Translate mengalami error", "$detail\\n\\nLaporan RPGM_diagnostic_log.txt disimpan di folder game jika izin penyimpanan mengizinkan.")
             } finally {
+                stopTranslationKeepAlive()
                 isRunning = false
                 statusText.text = if (stopFlag) "Dihentikan" else "Selesai"
                 if (stopFlag) showTaskPopup("Translate dihentikan", "Proses dihentikan. Jalankan kembali untuk melanjutkan dari checkpoint.")
