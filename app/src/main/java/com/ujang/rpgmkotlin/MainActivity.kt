@@ -125,6 +125,23 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private val saveDiagnosticLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("text/plain")
+    ) { uri ->
+        if (uri != null) {
+            try {
+                val source = java.io.File(filesDir, "RPGM_diagnostic_log.txt")
+                val content = if (source.exists()) source.readText(Charsets.UTF_8)
+                    else "Belum ada log aktivitas tersimpan. Jalankan proses terlebih dahulu.\n"
+                contentResolver.openOutputStream(uri)?.use { it.write(content.toByteArray(Charsets.UTF_8)) }
+                    ?: throw IllegalStateException("Tidak dapat membuka lokasi penyimpanan.")
+                Toast.makeText(this, "Log berhasil disimpan. Silakan unggah file tersebut ke chat.", Toast.LENGTH_LONG).show()
+            } catch (e: Exception) {
+                Toast.makeText(this, "Gagal mengekspor log: ${e.message}", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
     // ===================== ON CREATE =====================
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -155,6 +172,13 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener { openTreeLauncher.launch(null) }
         }
         root.addView(btnPilihFolder)
+        root.addView(Button(this).apply {
+            text = "Ekspor Log Diagnostik"
+            isAllCaps = false
+            setOnClickListener {
+                saveDiagnosticLauncher.launch("RPGM_diagnostic_log.txt")
+            }
+        })
 
         val tabs = TabLayout(this).apply {
             tabMode = TabLayout.MODE_SCROLLABLE
