@@ -486,6 +486,15 @@ class MainActivity : AppCompatActivity() {
 
     private fun log(msg: String) {
         catatLogPermanen(msg)
+        // Simpan salinan ke folder game otomatis setiap ada error penting.
+        // Tidak bergantung pada tombol ekspor yang mungkin tidak terlihat di layar.
+        if (msg.contains("[ERROR]", ignoreCase = true) ||
+            msg.contains("checkpoint", ignoreCase = true) && msg.contains("gagal", ignoreCase = true)) {
+            val reason = msg.take(300)
+            scope.launch(Dispatchers.IO) {
+                eksporLogDiagnostik("Error otomatis: $reason")
+            }
+        }
         runOnUiThread {
             logBox.append("${msg}\n")
             val lines = logBox.text?.toString()?.lines().orEmpty()
