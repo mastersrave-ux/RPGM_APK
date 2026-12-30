@@ -1278,10 +1278,13 @@ class MainActivity : AppCompatActivity() {
             val prefs = getSharedPreferences("translation_checkpoint", MODE_PRIVATE)
             val prefKey = "idx_" + (projectUri?.toString().orEmpty() + "|" + name).hashCode().toUInt().toString(16)
             val stateText = stateFile?.let { bacaFile(it)?.trim() }
-            // Indeks internal hanya boleh digunakan jika JSON checkpoint pasangannya ada.
+            // File .state di folder proyek bertahan setelah uninstall dan menjadi sumber indeks utama.
+            // SharedPreferences hanya cadangan untuk checkpoint lama yang belum memiliki .state.
             // Jika checkpoint hilang, data yang dimuat adalah file asli: wajib mulai dari 0.
             val savedIndex = if (checkpoint != null) {
-                if (prefs.contains(prefKey)) prefs.getInt(prefKey, 0) else stateText?.toIntOrNull()
+                // File .state berada di penyimpanan proyek sehingga tetap ada setelah
+                // aplikasi di-uninstall. Jadikan sumber utama; SharedPreferences hanya cadangan.
+                stateText?.toIntOrNull() ?: if (prefs.contains(prefKey)) prefs.getInt(prefKey, 0) else null
             } else {
                 if (prefs.contains(prefKey)) prefs.edit().remove(prefKey).commit()
                 null
@@ -1314,10 +1317,15 @@ class MainActivity : AppCompatActivity() {
                 // Simpan indeks di penyimpanan privat aplikasi, bukan file .state
                 // pada SAF yang tidak didukung oleh sebagian penyedia dokumen.
                 writeJsonToHasil(ckptFolder, name, data)
+                // Simpan indeks ke folder proyek agar dapat dipulihkan setelah update
+                // maupun uninstall-install. SharedPreferences tetap disimpan sebagai cadangan.
+                if (!tulisTeksCheckpointAman(ckptFolder, "$name.state", idx.toString())) {
+                    throw IllegalStateException("Indeks checkpoint $name gagal disimpan ke temp_checkpoint pada teks $idx. Checkpoint JSON dipertahankan; proses dihentikan agar posisi tidak hilang.")
+                }
                 if (!prefs.edit().putInt(prefKey, idx).commit()) {
                     throw IllegalStateException("Indeks checkpoint $name gagal disimpan ke penyimpanan internal aplikasi pada teks $idx.")
                 }
-                log("[CHECKPOINT] $name tersimpan pada teks $idx.")
+                log("[CHECKPOINT] $name tersimpan pada teks $idx (file .state + cadangan internal).")
                 setProgress(idx, targets.size, "$name • $idx/${targets.size}")
             }
 
