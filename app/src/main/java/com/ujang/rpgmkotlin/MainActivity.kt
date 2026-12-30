@@ -1679,6 +1679,10 @@ class MainActivity : AppCompatActivity() {
                     val root = getProjectRoot() ?: throw IllegalStateException("Folder proyek tidak tersedia")
                     val files = mutableListOf<DocumentFile>()
                     daftarFilePencarian(root, files, 0)
+                    val daftarMungkinTerbatas = files.size >= 15000
+                    if (daftarMungkinTerbatas) {
+                        log("[CARI] Batas aman 15.000 file tercapai; sebagian file mungkin tidak masuk pencarian.")
+                    }
                     val hasil = mutableListOf<String>()
                     val contohLewati = mutableListOf<String>()
                     val contohError = mutableListOf<String>()
@@ -1710,11 +1714,11 @@ class MainActivity : AppCompatActivity() {
                                 xorNaskah(raw, scenarioKey)
                             } else raw
 
-                            content.lineSequence().forEachIndexed { lineIndex, line ->
-                                if (line.contains(query, ignoreCase = true)) {
-                                    if (hasil.size < 5000) {
-                                        hasil.add("$name | baris ${lineIndex + 1} | ${line.trim().take(160)}")
-                                    }
+                            for ((lineIndex, line) in content.lineSequence().withIndex()) {
+                                currentCoroutineContext().ensureActive()
+                                if (stopFlag) break
+                                if (line.contains(query, ignoreCase = true) && hasil.size < 5000) {
+                                    hasil.add("$name | baris ${lineIndex + 1} | ${line.trim().take(160)}")
                                 }
                             }
                         } catch (e: Exception) {
@@ -1738,8 +1742,10 @@ class MainActivity : AppCompatActivity() {
                     val ringkasanError = if (jumlahError > 0) {
                         "\nGagal dibaca: $jumlahError\n" + contohError.joinToString("\n")
                     } else ""
+                    val infoBatas = if (daftarMungkinTerbatas) "\nPERINGATAN: Batas 15.000 file tercapai; hasil mungkin belum mencakup seluruh proyek." else ""
+                    val infoHasil = if (hasil.size >= 5000) "\nPERINGATAN: Hasil dibatasi maksimal 5.000 temuan." else ""
                     val laporan = "Kata kunci: $query\nStatus: $status\nJumlah file: ${files.size}\nJumlah temuan: ${hasil.size}" +
-                        ringkasanLewati + ringkasanError + "\n\n" + hasil.joinToString("\n")
+                        infoBatas + infoHasil + ringkasanLewati + ringkasanError + "\n\n" + hasil.joinToString("\n")
                     val reportFile = root.findFile("hasil_pencarian.txt")
                         ?: root.createFile("text/plain", "hasil_pencarian.txt")
                     if (reportFile != null) {
