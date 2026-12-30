@@ -1926,7 +1926,9 @@ class MainActivity : AppCompatActivity() {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                log("[JS EXTRACT ERROR] ${e.message ?: e.javaClass.simpleName}")
+                val detail = e.message ?: e.javaClass.simpleName
+                log("[JS EXTRACT ERROR] $detail")
+                showTaskPopup("Ekstraksi teks plugin gagal", detail)
             } finally {
                 isRunning = false
                 stopTranslationKeepAlive()
@@ -2074,7 +2076,9 @@ class MainActivity : AppCompatActivity() {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                log("[CARI ERROR] ${e.message ?: e.javaClass.simpleName}")
+                val detail = e.message ?: e.javaClass.simpleName
+                log("[CARI ERROR] $detail")
+                showTaskPopup("Pencarian teks gagal", detail)
                 statusText.text = "Pencarian gagal"
                 Toast.makeText(this@MainActivity, "Pencarian gagal: ${e.message}", Toast.LENGTH_LONG).show()
             } finally {
@@ -2607,7 +2611,11 @@ class MainActivity : AppCompatActivity() {
                 } else log("[NASKAH] Folder www/scenario atau scenario/*.sl tidak ditemukan.")
                 log("=== TERJEMAHAN TEKS TERSISA SELESAI ===")
             } catch (e: CancellationException) { throw e }
-            catch (e: Exception) { log("[TEKS SISA ERROR] ${e.message}") }
+            catch (e: Exception) {
+                val detail = e.message ?: e.javaClass.simpleName
+                log("[TEKS SISA ERROR] $detail")
+                showTaskPopup("Terjemahan teks tersisa gagal", detail)
+            }
             finally { isRunning = false
                 stopTranslationKeepAlive() }
         }
@@ -3069,7 +3077,11 @@ class MainActivity : AppCompatActivity() {
                 if (stopFlag) log("[JS] Dihentikan. Hasil parsial tersimpan di teks_plugin.txt.")
                 else log("[JS] Terjemahan teks_plugin.txt selesai.")
             } catch (e: CancellationException) { throw e }
-            catch (e: Exception) { log("[JS ERROR] ${e.message ?: e.javaClass.simpleName}") }
+            catch (e: Exception) {
+                val detail = e.message ?: e.javaClass.simpleName
+                log("[JS ERROR] $detail")
+                showTaskPopup("Terjemahan plugin JS gagal", detail)
+            }
             finally { isRunning = false
                 stopTranslationKeepAlive() }
         }
@@ -3153,7 +3165,9 @@ class MainActivity : AppCompatActivity() {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                log("[JS ERROR] ${e.message ?: e.javaClass.simpleName}")
+                val detail = e.message ?: e.javaClass.simpleName
+                log("[JS ERROR] $detail")
+                showTaskPopup("Pemasangan plugin JS gagal", detail)
             } finally {
                 isRunning = false
                 stopTranslationKeepAlive()
@@ -3297,7 +3311,9 @@ class MainActivity : AppCompatActivity() {
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        log("[CSV ERROR] ${e.message ?: e.javaClass.simpleName}")
+                        val detail = e.message ?: e.javaClass.simpleName
+                        log("[CSV ERROR] $detail")
+                        showTaskPopup("Pemasangan CSV gagal", detail)
                     } finally {
                         isRunning = false
                 stopTranslationKeepAlive()
@@ -3365,10 +3381,10 @@ class MainActivity : AppCompatActivity() {
                 }
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: CancellationException) {
-                throw e
             } catch (e: Exception) {
-                log("[CSV ERROR] ${e.message ?: e.javaClass.simpleName}")
+                val detail = e.message ?: e.javaClass.simpleName
+                log("[CSV ERROR] $detail")
+                showTaskPopup("Pemulihan CSV gagal", detail)
             } finally {
                 isRunning = false
                 stopTranslationKeepAlive()
@@ -3411,7 +3427,9 @@ class MainActivity : AppCompatActivity() {
                     log("[CSV] ${longRows.size} teks lebih dari 4 baris. Laporan: dialog_kepanjangan.txt")
                 }
             } catch (e: Exception) {
-                log("[CSV ERROR] ${e.message ?: e.javaClass.simpleName}")
+                val detail = e.message ?: e.javaClass.simpleName
+                log("[CSV ERROR] $detail")
+                showTaskPopup("Pemeriksaan dialog CSV gagal", detail)
             } finally {
                 isRunning = false
                 stopTranslationKeepAlive()
