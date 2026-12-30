@@ -2773,18 +2773,18 @@ class MainActivity : AppCompatActivity() {
 
                 var completed = 0
                 var succeeded = 0
-                pending.forEachIndexed { index, entry ->
-                    if (stopFlag) return@forEachIndexed
+                for ((index, entry) in pending.withIndex()) {
+                    if (stopFlag) break
                     val translated = translateManualSafely(entry.second)
+                    if (stopFlag) break
                     if (!translated.isNullOrBlank()) {
                         lines[entry.first] = "ARTI: $translated"
                         succeeded++
                     }
                     completed++
                     val current = lines.joinToString("\n")
-                    tulisTeksRoot("manual.txt", current)
-                    if (readTextFile("manual.txt") != current) {
-                        throw IllegalStateException("Verifikasi manual.txt gagal pada baris ${index + 1}; backup tersedia: $backup")
+                    if (!tulisTeksRoot("manual.txt", current) || readTextFile("manual.txt") != current) {
+                        throw IllegalStateException("Verifikasi manual.txt gagal pada entri ${index + 1}; backup tersedia: $backup")
                     }
                     setProgress(completed, pending.size, "Isi manual: $completed/${pending.size}")
                     if (!stopFlag && index < pending.lastIndex) delay(1_500L)
