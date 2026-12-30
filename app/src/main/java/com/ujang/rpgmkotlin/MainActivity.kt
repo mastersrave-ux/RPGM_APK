@@ -2759,7 +2759,7 @@ class MainActivity : AppCompatActivity() {
                                 if (backup.length() > batasCsv) {
                                     throw IllegalStateException("Backup CSV lama melebihi 32 MB. CSV saat ini tidak diubah.")
                                 }
-                                val verifiedBackup = contentResolver.openInputStream(backup.uri)?.use { it.readBytes() }
+                                val verifiedBackup = bacaByteTerbatas(backup, 32 * 1024 * 1024)
                                 if (verifiedBackup == null || verifiedBackup.isEmpty() || verifiedBackup.size > batasCsv) {
                                     throw IllegalStateException("Backup lama kosong, terlalu besar, atau tidak terbaca. CSV saat ini tidak diubah.")
                                 }
@@ -2833,7 +2833,7 @@ class MainActivity : AppCompatActivity() {
                     try {
                         contentResolver.openOutputStream(target.uri, "wt")?.use { it.write(bytes) }
                             ?: throw IllegalStateException("Tidak dapat menulis CSV asli.")
-                        val restored = contentResolver.openInputStream(target.uri)?.use { it.readBytes() }
+                        val restored = bacaByteTerbatas(target, 32 * 1024 * 1024)
                         if (restored == null || !restored.contentEquals(bytes)) {
                             throw IllegalStateException("Verifikasi pemulihan CSV gagal.")
                         }
