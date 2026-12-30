@@ -2123,14 +2123,23 @@ class MainActivity : AppCompatActivity() {
         if (processed[0] >= 5000) log("[NASKAH] Batas 5.000 file tercapai.")
     }
 
-    private fun collectMissionTargets(element: JsonElement, setter: (JsonElement) -> Unit, out: MutableList<MissionTarget>) {
+    private fun collectMissionTargets(
+        element: JsonElement,
+        setter: (JsonElement) -> Unit,
+        out: MutableList<MissionTarget>,
+        depth: Int = 0,
+        visited: IntArray = intArrayOf(0)
+    ) {
+        if (depth > 128) throw IllegalStateException("Struktur JSON misi terlalu dalam (maksimal 128 tingkat).")
+        visited[0]++
+        if (visited[0] > 250_000) throw IllegalStateException("JSON misi memiliki terlalu banyak elemen (maksimal 250.000).")
         when {
-            element.isJsonObject -> element.asJsonObject.entrySet().toList().forEach { entry ->
-                collectMissionTargets(entry.value, { value -> element.asJsonObject.add(entry.key, value) }, out)
+            element.isJsonObject -> element.asJsonObject.entrySet().forEach { entry ->
+                collectMissionTargets(entry.value, { value -> element.asJsonObject.add(entry.key, value) }, out, depth + 1, visited)
             }
             element.isJsonArray -> {
                 val array = element.asJsonArray
-                for (i in 0 until array.size()) collectMissionTargets(array[i], { value -> array.set(i, value) }, out)
+                for (i in 0 until array.size()) collectMissionTargets(array[i], { value -> array.set(i, value) }, out, depth + 1, visited)
             }
             element.isJsonPrimitive && element.asJsonPrimitive.isString -> {
                 val value = element.asString
