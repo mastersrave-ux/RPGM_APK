@@ -2159,20 +2159,37 @@ class MainActivity : AppCompatActivity() {
                         }
                         targets.forEach { it.apply(translateMissionValue(it.text, cache)) }
                         val updatedBytes = gson.toJson(json).toByteArray(Charsets.UTF_8)
-                        val written = contentResolver.openOutputStream(file.uri, "wt")?.use {
-                            it.write(updatedBytes)
-                            it.flush()
-                            true
-                        } ?: false
-                        val verified = if (written) contentResolver.openInputStream(file.uri)?.use { it.readBytes() } else null
-                        if (verified == null || !verified.contentEquals(updatedBytes)) {
-                            contentResolver.openOutputStream(file.uri, "wt")?.use { it.write(originalBytes); it.flush() }
-                            val restored = contentResolver.openInputStream(file.uri)?.use { it.readBytes() }
-                            throw IllegalStateException(
-                                if (restored != null && restored.contentEquals(originalBytes))
-                                    "Verifikasi hasil gagal; file asli berhasil dipulihkan: $name"
-                                else "Verifikasi hasil dan pemulihan gagal. Pulihkan dari ${name}.bak_mission"
-                            )
+                        val writeError = try {
+                            val written = contentResolver.openOutputStream(file.uri, "wt")?.use {
+                                it.write(updatedBytes)
+                                it.flush()
+                                true
+                            } ?: false
+                            if (!written) "Output stream tidak tersedia." else {
+                                val verified = contentResolver.openInputStream(file.uri)?.use { it.readBytes() }
+                                if (verified == null || !verified.contentEquals(updatedBytes)) {
+                                    "Verifikasi hasil tulis tidak cocok."
+                                } else null
+                            }
+                        } catch (e: Exception) {
+                            e.message ?: e.javaClass.simpleName
+                        }
+                        if (writeError != null) {
+                            val restored = try {
+                                contentResolver.openOutputStream(file.uri, "wt")?.use {
+                                    it.write(originalBytes)
+                                    it.flush()
+                                }
+                                contentResolver.openInputStream(file.uri)?.use { it.readBytes() }
+                            } catch (restoreError: Exception) {
+                                log("[MISI] Pemulihan $name gagal: ${restoreError.message}")
+                                null
+                            }
+                            if (restored != null && restored.contentEquals(originalBytes)) {
+                                throw IllegalStateException("$writeError File asli berhasil dipulihkan: $name")
+                            } else {
+                                throw IllegalStateException("$writeError PEMULIHAN GAGAL. Pulihkan manual dari ${name}.bak_mission")
+                            }
                         }
                         missionCount += texts.size
                     }
