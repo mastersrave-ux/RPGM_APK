@@ -1560,7 +1560,7 @@ class MainActivity : AppCompatActivity() {
                         val name = file.name ?: continue
                         if (file.length() > 4_000_000L) {
                             log("[SCAN] Lewati $name (lebih dari 4 MB)")
-                            return@forEach
+                            continue
                         }
                         val content = bacaFile(file) ?: continue
                         content.lineSequence().forEachIndexed { lineIndex, line ->
