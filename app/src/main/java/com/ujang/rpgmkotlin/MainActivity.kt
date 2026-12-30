@@ -2045,8 +2045,8 @@ class MainActivity : AppCompatActivity() {
                         log("[NASKAH] Lewati $name: ukuran melebihi 16 MB.")
                         continue
                     }
-                    val bytes = contentResolver.openInputStream(file.uri)?.use { it.readBytes() }
-                    if (bytes == null || bytes.size > 16 * 1024 * 1024) {
+                    val bytes = bacaByteTerbatas(file, 16 * 1024 * 1024)
+                    if (bytes == null) {
                         log("[NASKAH] Lewati $name: file tidak terbaca atau ukuran aktual melebihi 16 MB.")
                         continue
                     }
@@ -2057,6 +2057,10 @@ class MainActivity : AppCompatActivity() {
                     if (stopFlag) break
                     val translated = lines.mapIndexed { i, line -> applyNaskahParts(line, parts[i], cache) }.joinToString("\n")
                     val output = xorNaskah(translated, key).toByteArray(Charsets.UTF_8)
+                    if (output.size > 16 * 1024 * 1024) {
+                        log("[NASKAH] Lewati $name: hasil terjemahan melebihi batas 16 MB; file asli tidak diubah.")
+                        continue
+                    }
                     val dest = target.findFile(name) ?: target.createFile("application/octet-stream", name)
                     if (dest == null) {
                         log("[NASKAH] Gagal membuat file tujuan $name; file backup asli tetap aman.")
@@ -2075,7 +2079,7 @@ class MainActivity : AppCompatActivity() {
                         false
                     }
                     val verified = if (written) {
-                        try { contentResolver.openInputStream(dest.uri)?.use { it.readBytes() } }
+                        try { bacaByteTerbatas(dest, 16 * 1024 * 1024) }
                         catch (e: Exception) {
                             log("[NASKAH] Verifikasi $name gagal dibaca: ${e.message}")
                             null
@@ -2097,7 +2101,7 @@ class MainActivity : AppCompatActivity() {
                             false
                         }
                         val restoredBytes = if (restoredWrite) {
-                            try { contentResolver.openInputStream(dest.uri)?.use { it.readBytes() } }
+                            try { bacaByteTerbatas(dest, 16 * 1024 * 1024) }
                             catch (e: Exception) { null }
                         } else null
                         if (restoredBytes != null && restoredBytes.contentEquals(bytes)) {
