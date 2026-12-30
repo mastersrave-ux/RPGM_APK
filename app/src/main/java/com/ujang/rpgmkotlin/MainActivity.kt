@@ -2702,9 +2702,12 @@ class MainActivity : AppCompatActivity() {
                                     throw IllegalStateException("Backup gagal dibuat dan file CSV belum diubah: ${backupError.message}")
                                 }
                             } else {
+                                if (backup.length() > batasCsv) {
+                                    throw IllegalStateException("Backup CSV lama melebihi 32 MB. CSV saat ini tidak diubah.")
+                                }
                                 val verifiedBackup = contentResolver.openInputStream(backup.uri)?.use { it.readBytes() }
-                                if (verifiedBackup == null || verifiedBackup.isEmpty()) {
-                                    throw IllegalStateException("Backup lama kosong/tidak terbaca. CSV saat ini tidak diubah.")
+                                if (verifiedBackup == null || verifiedBackup.isEmpty() || verifiedBackup.size > batasCsv) {
+                                    throw IllegalStateException("Backup lama kosong, terlalu besar, atau tidak terbaca. CSV saat ini tidak diubah.")
                                 }
                             }
 
