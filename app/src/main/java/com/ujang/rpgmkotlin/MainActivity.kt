@@ -154,24 +154,46 @@ class MainActivity : AppCompatActivity() {
             text = "Pilih Folder Utama Game"
             setOnClickListener { openTreeLauncher.launch(null) }
         }
-        root.addView(btnPilihFolder)
-        root.addView(Button(this).apply {
-            text = "Ekspor Log Diagnostik"
+        root.addView(btnPilihFolder, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ))
+        val btnEksporLog = Button(this).apply {
+            text = "EKSPOR LOG DIAGNOSTIK"
             isAllCaps = false
+            visibility = android.view.View.VISIBLE
             setOnClickListener {
                 val source = java.io.File(filesDir, "RPGM_diagnostic_log.txt")
-                val content = if (source.exists()) source.readText(Charsets.UTF_8)
-                    else "Belum ada log aktivitas tersimpan. Jalankan proses terlebih dahulu.\\n"
                 val rootFolder = getProjectRoot()
-                if (rootFolder == null) {
-                    Toast.makeText(this@MainActivity, "Folder proyek belum dipilih. Pilih folder /storage/emulated/0/RPGM_Translate/ terlebih dahulu.", Toast.LENGTH_LONG).show()
-                } else if (writeTextFile(rootFolder, "RPGM_diagnostic_log.txt", content)) {
-                    Toast.makeText(this@MainActivity, "Log disimpan di folder proyek: RPGM_diagnostic_log.txt", Toast.LENGTH_LONG).show()
-                } else {
-                    Toast.makeText(this@MainActivity, "Gagal menulis log ke folder proyek. Periksa izin folder proyek.", Toast.LENGTH_LONG).show()
+                try {
+                    val content = if (source.exists()) source.readText(Charsets.UTF_8)
+                        else "Belum ada log aktivitas tersimpan. Jalankan proses terlebih dahulu.\\n"
+                    if (rootFolder == null) {
+                        Toast.makeText(this@MainActivity, "Folder utama belum dipilih. Tekan PILIH FOLDER UTAMA GAME dahulu.", Toast.LENGTH_LONG).show()
+                    } else {
+                        val target = rootFolder.findFile("RPGM_diagnostic_log.txt")
+                            ?: rootFolder.createFile("text/plain", "RPGM_diagnostic_log.txt")
+                        if (target == null) {
+                            log("[LOG EKSPOR ERROR] Gagal membuat file pada folder utama: ${rootFolder.uri}")
+                            Toast.makeText(this@MainActivity, "Gagal membuat file log. Periksa izin folder utama.", Toast.LENGTH_LONG).show()
+                        } else {
+                            val output = contentResolver.openOutputStream(target.uri, "wt")
+                                ?: throw java.io.IOException("OutputStream tidak tersedia untuk ${target.uri}")
+                            output.use { it.write(content.toByteArray(Charsets.UTF_8)); it.flush() }
+                            val verify = contentResolver.openInputStream(target.uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                            if (verify != content) throw java.io.IOException("Verifikasi isi file gagal setelah penulisan.")
+                            log("[LOG EKSPOR] Berhasil: ${target.uri}; byte=${content.toByteArray(Charsets.UTF_8).size}")
+                            Toast.makeText(this@MainActivity, "Log tersimpan di folder utama game.", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                } catch (e: Exception) {
+                    log("[LOG EKSPOR ERROR] ${e.javaClass.name}: ${e.message} | URI=${rootFolder?.uri}")
+                    Toast.makeText(this@MainActivity, "Ekspor gagal: ${e.javaClass.simpleName}: ${e.message}", Toast.LENGTH_LONG).show()
                 }
             }
-        })
+        }
+        root.addView(btnEksporLog, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ))
 
         val tabs = TabLayout(this).apply {
             tabMode = TabLayout.MODE_SCROLLABLE
