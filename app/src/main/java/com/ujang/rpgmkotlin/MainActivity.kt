@@ -31,6 +31,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.InputStreamReader
+import java.net.ConnectException
+import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.min
@@ -633,8 +635,9 @@ class MainActivity : AppCompatActivity() {
                             transientRetries = 0
                         }
                         httpCode == 429 -> {
-                            log("[429] Batas penggunaan pada key ${keyIndex + 1}; menunggu 20 detik sebelum mencoba key/model lain.")
-                            delay(20_000)
+                            // Kuota/rate limit pada kombinasi key-model ini: langsung rotasi,
+                            // jangan menunggu 20 detik berulang kali untuk setiap key.
+                            log("[429] Batas penggunaan pada key ${keyIndex + 1} untuk model $model; langsung mencoba key/model berikutnya.")
                             transientRetries = 0
                         }
                         httpCode in 500..599 || httpCode == 408 -> {
@@ -656,6 +659,21 @@ class MainActivity : AppCompatActivity() {
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
+                    // DNS/host tidak ditemukan bukan masalah API key. Hentikan segera
+                    // agar tidak mengulang permintaan yang sama ke semua key.
+                    var cause: Throwable? = e
+                    var dnsOrHostFailure = false
+                    while (cause != null) {
+                        if (cause is UnknownHostException || cause is ConnectException) {
+                            dnsOrHostFailure = true
+                            break
+                        }
+                        cause = cause.cause
+                    }
+                    if (dnsOrHostFailure) {
+                        log("[!] Koneksi ke server Gemini gagal (DNS/host tidak ditemukan). Periksa internet, DNS pribadi, atau VPN; API key tidak diganti karena bukan penyebabnya.")
+                        return@withContext null
+                    }
                     if (transientRetries < 2) {
                         transientRetries++
                         log("[API] Koneksi bermasalah; percobaan ulang ${transientRetries}/2: ${e.message}")
