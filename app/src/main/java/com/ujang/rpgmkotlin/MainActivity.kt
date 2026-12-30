@@ -631,13 +631,19 @@ class MainActivity : AppCompatActivity() {
                             return@withContext result
                         }
                         httpCode == 401 || httpCode == 403 -> {
-                            log("[Key ${keyIndex + 1}] HTTP $httpCode; mencoba key berikutnya.")
+                            val detail = try {
+                                JSONObject(responseBody).optJSONObject("error")?.optString("message").orEmpty()
+                            } catch (_: Exception) { "" }
+                            log("[Key ${keyIndex + 1}] HTTP $httpCode pada $model: ${detail.ifBlank { "key ditolak atau API belum diizinkan" }.take(220)}; mencoba key berikutnya.")
                             transientRetries = 0
                         }
                         httpCode == 429 -> {
-                            // Kuota/rate limit pada kombinasi key-model ini: langsung rotasi,
-                            // jangan menunggu 20 detik berulang kali untuk setiap key.
-                            log("[429] Batas penggunaan pada key ${keyIndex + 1} untuk model $model; langsung mencoba key/model berikutnya.")
+                            // Kuota/rate limit: coba kombinasi key-model berikutnya tanpa jeda
+                            // panjang. Pesan Google membantu membedakan kuota, billing, dan rate.
+                            val detail = try {
+                                JSONObject(responseBody).optJSONObject("error")?.optString("message").orEmpty()
+                            } catch (_: Exception) { "" }
+                            log("[429] Key ${keyIndex + 1} / $model dibatasi: ${detail.ifBlank { "kuota atau batas permintaan tercapai" }.take(220)}. Beralih ke kombinasi berikutnya.")
                             transientRetries = 0
                         }
                         httpCode in 500..599 || httpCode == 408 -> {
@@ -662,25 +668,25 @@ class MainActivity : AppCompatActivity() {
                     // DNS/host tidak ditemukan bukan masalah API key. Hentikan segera
                     // agar tidak mengulang permintaan yang sama ke semua key.
                     var cause: Throwable? = e
-                    var dnsOrHostFailure = false
+                    var dnsFailure = false
+                    var connectionFailure = false
                     while (cause != null) {
-                        if (cause is UnknownHostException || cause is ConnectException) {
-                            dnsOrHostFailure = true
-                            break
-                        }
+                        if (cause is UnknownHostException) dnsFailure = true
+                        if (cause is ConnectException) connectionFailure = true
                         cause = cause.cause
                     }
-                    if (dnsOrHostFailure) {
-                        log("[!] Koneksi ke server Gemini gagal (DNS/host tidak ditemukan). Periksa internet, DNS pribadi, atau VPN; API key tidak diganti karena bukan penyebabnya.")
+                    if (dnsFailure) {
+                        log("[!] DNS tidak dapat menemukan generativelanguage.googleapis.com. Periksa internet, DNS pribadi, atau VPN. Ini bukan bukti API key bermasalah; hentikan rotasi key.")
                         return@withContext null
                     }
                     if (transientRetries < 2) {
                         transientRetries++
-                        log("[API] Koneksi bermasalah; percobaan ulang ${transientRetries}/2: ${e.message}")
+                        val jenis = if (connectionFailure) "server tidak menerima koneksi" else "koneksi/jaringan bermasalah"
+                        log("[API] $jenis; percobaan ulang ${transientRetries}/2: ${e.message}")
                         delay(2000L * transientRetries)
                         retrySameKey = true
                     } else {
-                        log("[!] Koneksi gagal setelah percobaan ulang: ${e.message}")
+                        log("[!] Koneksi gagal setelah percobaan ulang: ${e.message}; lanjut ke key/model berikutnya.")
                         transientRetries = 0
                     }
                 }
