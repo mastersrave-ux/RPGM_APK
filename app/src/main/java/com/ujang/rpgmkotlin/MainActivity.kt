@@ -2390,7 +2390,13 @@ class MainActivity : AppCompatActivity() {
 
 
     private fun catatManualGagal(filename: String, texts: List<String>): Boolean {
-        val current = readTextFile("manual.txt").orEmpty()
+        val manualFile = findFile("manual.txt")
+        val current = if (manualFile != null) {
+            readTextFile("manual.txt") ?: run {
+                log("[MANUAL ERROR] manual.txt sudah ada tetapi tidak dapat dibaca; file tidak akan ditimpa.")
+                return false
+            }
+        } else ""
         val known = current.lines().filter { it.startsWith("ASLI:") }.map { it.removePrefix("ASLI:").trim() }.toSet()
         val pending = texts.distinct().filter { it.isNotBlank() && it !in known }
         if (pending.isEmpty()) return true
