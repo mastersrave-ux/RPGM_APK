@@ -1277,6 +1277,8 @@ class MainActivity : AppCompatActivity() {
                             total += diubah
                             log("[RAPI] $name: $diubah blok")
                         }
+                    } catch (e: CancellationException) {
+                        throw e
                     } catch (e: Exception) {
                         log("[RAPI] Gagal memproses $name: ${e.message ?: e.javaClass.simpleName}")
                     }
@@ -1358,6 +1360,8 @@ class MainActivity : AppCompatActivity() {
                             totalPasang += pasang
                             log("[MANUAL] $filename: $pasang baris terpasang")
                         }
+                    } catch (e: CancellationException) {
+                        throw e
                     } catch (e: Exception) {
                         log("[MANUAL ERROR] $filename dilewati: ${e.message ?: e.javaClass.simpleName}")
                     }
@@ -2147,6 +2151,8 @@ class MainActivity : AppCompatActivity() {
                         }
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 log("[NASKAH] Gagal memproses $name: ${e.message}")
             }
@@ -2435,6 +2441,8 @@ class MainActivity : AppCompatActivity() {
                     }
                     log("[MANUAL] Semua ARTI dikosongkan. Backup terverifikasi: $backupName")
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 log("[MANUAL RESET ERROR] ${e.message ?: e.javaClass.simpleName}")
             } finally {
@@ -2474,6 +2482,8 @@ class MainActivity : AppCompatActivity() {
                     }
                     log("[MANUAL] $count baris kosong disamakan dengan ASLI. Backup: $backupName")
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 log("[MANUAL MATCH ERROR] ${e.message ?: e.javaClass.simpleName}")
             } finally {
@@ -2947,6 +2957,8 @@ class MainActivity : AppCompatActivity() {
                         }
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
