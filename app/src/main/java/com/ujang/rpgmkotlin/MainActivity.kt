@@ -1641,6 +1641,8 @@ class MainActivity : AppCompatActivity() {
                         Toast.makeText(this@MainActivity, "Scan $status: ${hasil.size} temuan", Toast.LENGTH_LONG).show()
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 log("[SCAN ERROR] ${e.message ?: e.javaClass.simpleName}")
             } finally {
@@ -1691,6 +1693,8 @@ class MainActivity : AppCompatActivity() {
                     simpanLaporan("teks_plugin.txt", output.joinToString("\n"))
                     log("[JS] Ekstraksi selesai dari ${plugin.name}: ${output.size} teks ditemukan.")
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 log("[JS EXTRACT ERROR] ${e.message ?: e.javaClass.simpleName}")
             } finally {
@@ -1777,6 +1781,8 @@ class MainActivity : AppCompatActivity() {
                                     hasil.add("$name | baris ${lineIndex + 1} | ${line.trim().take(160)}")
                                 }
                             }
+                        } catch (e: CancellationException) {
+                            throw e
                         } catch (e: Exception) {
                             jumlahError++
                             if (contohError.size < 5) {
@@ -1833,6 +1839,8 @@ class MainActivity : AppCompatActivity() {
                     statusText.text = "Pencarian selesai • $jumlah temuan"
                     Toast.makeText(this@MainActivity, "Pencarian selesai: $jumlah temuan temuan", Toast.LENGTH_LONG).show()
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 log("[CARI ERROR] ${e.message ?: e.javaClass.simpleName}")
                 statusText.text = "Pencarian gagal"
@@ -2362,7 +2370,8 @@ class MainActivity : AppCompatActivity() {
                     }
                 } else log("[NASKAH] Folder www/scenario atau scenario/*.sl tidak ditemukan.")
                 log("=== TERJEMAHAN TEKS TERSISA SELESAI ===")
-            } catch (e: Exception) { log("[TEKS SISA ERROR] ${e.message}") }
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { log("[TEKS SISA ERROR] ${e.message}") }
             finally { isRunning = false }
         }
     }
@@ -2603,6 +2612,8 @@ class MainActivity : AppCompatActivity() {
                 }
                 if (stopFlag) log("[MANUAL] Dihentikan. Hasil parsial tersimpan; berhasil $succeeded dari $completed.")
                 else log("[MANUAL] Selesai. Berhasil $succeeded dari ${pending.size}; yang gagal tetap kosong.")
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 log("[MANUAL ERROR] ${e.message ?: e.javaClass.simpleName}")
             } finally {
@@ -2647,7 +2658,8 @@ class MainActivity : AppCompatActivity() {
                 }
                 if (stopFlag) log("[JS] Dihentikan. Hasil parsial tersimpan di teks_plugin.txt.")
                 else log("[JS] Terjemahan teks_plugin.txt selesai.")
-            } catch (e: Exception) { log("[JS ERROR] ${e.message ?: e.javaClass.simpleName}") }
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { log("[JS ERROR] ${e.message ?: e.javaClass.simpleName}") }
             finally { isRunning = false }
         }
     }
@@ -2726,6 +2738,8 @@ class MainActivity : AppCompatActivity() {
                     }
                     log("[JS] Impor selesai dan diverifikasi. Backup: $backupName")
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 log("[JS ERROR] ${e.message ?: e.javaClass.simpleName}")
             } finally {
@@ -2866,6 +2880,8 @@ class MainActivity : AppCompatActivity() {
                                 }
                             }
                         }
+                    } catch (e: CancellationException) {
+                        throw e
                     } catch (e: Exception) {
                         log("[CSV ERROR] ${e.message ?: e.javaClass.simpleName}")
                     } finally {
@@ -2931,6 +2947,8 @@ class MainActivity : AppCompatActivity() {
                         }
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 log("[CSV ERROR] ${e.message ?: e.javaClass.simpleName}")
             } finally {
