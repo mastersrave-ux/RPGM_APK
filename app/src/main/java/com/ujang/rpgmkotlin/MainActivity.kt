@@ -1282,14 +1282,22 @@ class MainActivity : AppCompatActivity() {
             // SharedPreferences hanya cadangan untuk checkpoint lama yang belum memiliki .state.
             // Jika checkpoint hilang, data yang dimuat adalah file asli: wajib mulai dari 0.
             val savedIndex = if (checkpoint != null) {
-                // File .state berada di penyimpanan proyek sehingga tetap ada setelah
-                // aplikasi di-uninstall. Jadikan sumber utama; SharedPreferences hanya cadangan.
-                stateText?.toIntOrNull()
-                    ?: if (prefs.contains(prefKey)) prefs.getInt(prefKey, 0) else {
-                        // Migrasi checkpoint APK lama: versi sebelumnya belum membuat .state.
-                        // Estimasi hanya prefix yang terbukti berubah dibanding JSON asli.
-                        // Jika ada teks sama/tidak berubah, berhenti di sana agar tidak melewati teks.
-                        try {
+                // Jika .state ada, hanya indeks valid dari file itu yang boleh dipakai.
+                // File .state rusak/tidak terbaca berarti posisi tidak pasti: mulai dari 0
+                // agar tidak memakai indeks SharedPreferences lama yang mungkin tidak cocok.
+                if (stateFile != null) {
+                    stateText?.toIntOrNull() ?: run {
+                        log("[CHECKPOINT] $name: file .state ada tetapi tidak valid/tidak terbaca; mulai dari 0 agar tidak ada teks terlewati.")
+                        0
+                    }
+                } else if (prefs.contains(prefKey)) {
+                    // Cadangan untuk checkpoint lama pada instalasi yang sama.
+                    prefs.getInt(prefKey, 0)
+                } else {
+                    // Migrasi checkpoint APK lama: versi sebelumnya belum membuat .state.
+                    // Estimasi hanya prefix yang terbukti berubah dibanding JSON asli.
+                    // Jika ada teks sama/tidak berubah, berhenti di sana agar tidak melewati teks.
+                    try {
                             val originalText = bacaFile(file)
                             val originalData = originalText?.let { JsonParser.parseString(it) }
                             val originalTargets = originalData?.let { kumpulkanSemuaTarget(name, it) }
@@ -1312,6 +1320,7 @@ class MainActivity : AppCompatActivity() {
                             0
                         }
                     }
+                }
             } else {
                 if (prefs.contains(prefKey)) prefs.edit().remove(prefKey).commit()
                 null
