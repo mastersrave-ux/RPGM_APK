@@ -97,7 +97,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnPasang: Button
     private lateinit var btnStop: Button
     @Volatile private var isRunning = false
-                stopTranslationKeepAlive()
     @Volatile private var stopFlag = false
 
     // ===================== SAF =====================
@@ -1170,7 +1169,6 @@ class MainActivity : AppCompatActivity() {
             return
         }
         isRunning = true
-        startTranslationKeepAlive()
         stopFlag = false
         startTranslationKeepAlive()
         scope.launch {
@@ -1195,7 +1193,6 @@ class MainActivity : AppCompatActivity() {
                 eksporLogDiagnostik("Translate gagal: $detail")
                 showTaskPopup("Translate mengalami error", "$detail\\n\\nLaporan RPGM_diagnostic_log.txt disimpan di folder game jika izin penyimpanan mengizinkan.")
             } finally {
-                stopTranslationKeepAlive()
                 isRunning = false
                 stopTranslationKeepAlive()
                 statusText.text = if (stopFlag) "Dihentikan" else "Selesai"
