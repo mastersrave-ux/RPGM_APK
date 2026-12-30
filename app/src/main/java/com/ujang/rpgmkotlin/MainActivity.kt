@@ -764,10 +764,10 @@ class MainActivity : AppCompatActivity() {
                             transientRetries = 0
                         }
                         httpCode in 500..599 || httpCode == 408 -> {
-                            if (transientRetries < 2) {
+                            if (transientRetries < 3) {
                                 transientRetries++
-                                log("[API] Server sementara bermasalah (HTTP $httpCode); percobaan ulang ${transientRetries}/2.")
-                                delay(2000L * transientRetries)
+                                log("[API] Server sementara bermasalah (HTTP $httpCode); percobaan ulang ${transientRetries}/3.")
+                                delay(3000L * (1L shl (transientRetries - 1)))
                                 retrySameKey = true
                             } else {
                                 log("[API] HTTP $httpCode tetap gagal setelah percobaan ulang.")
@@ -796,11 +796,11 @@ class MainActivity : AppCompatActivity() {
                         log("[!] DNS tidak dapat menemukan generativelanguage.googleapis.com. Periksa internet, DNS pribadi, atau VPN. Ini bukan bukti API key bermasalah; hentikan rotasi key.")
                         return@withContext null
                     }
-                    if (transientRetries < 2) {
+                    if (transientRetries < 3) {
                         transientRetries++
                         val jenis = if (connectionFailure) "server tidak menerima koneksi" else "koneksi/jaringan bermasalah"
-                        log("[API] $jenis; percobaan ulang ${transientRetries}/2: ${e.message}")
-                        delay(2000L * transientRetries)
+                        log("[API] $jenis; percobaan ulang ${transientRetries}/3: ${e.message}")
+                        delay(3000L * (1L shl (transientRetries - 1)))
                         retrySameKey = true
                     } else {
                         log("[!] Koneksi gagal setelah percobaan ulang: ${e.message}; lanjut ke key/model berikutnya.")
