@@ -1284,7 +1284,34 @@ class MainActivity : AppCompatActivity() {
             val savedIndex = if (checkpoint != null) {
                 // File .state berada di penyimpanan proyek sehingga tetap ada setelah
                 // aplikasi di-uninstall. Jadikan sumber utama; SharedPreferences hanya cadangan.
-                stateText?.toIntOrNull() ?: if (prefs.contains(prefKey)) prefs.getInt(prefKey, 0) else null
+                stateText?.toIntOrNull()
+                    ?: if (prefs.contains(prefKey)) prefs.getInt(prefKey, 0) else {
+                        // Migrasi checkpoint APK lama: versi sebelumnya belum membuat .state.
+                        // Estimasi hanya prefix yang terbukti berubah dibanding JSON asli.
+                        // Jika ada teks sama/tidak berubah, berhenti di sana agar tidak melewati teks.
+                        try {
+                            val originalText = bacaFile(file)
+                            val originalData = originalText?.let { JsonParser.parseString(it) }
+                            val originalTargets = originalData?.let { kumpulkanSemuaTarget(name, it) }
+                            if (originalTargets != null && originalTargets.size == targets.size) {
+                                val recovered = originalTargets.zip(targets)
+                                    .takeWhile { (original, saved) -> original.teks != saved.teks }
+                                    .size
+                                if (recovered > 0) {
+                                    log("[CHECKPOINT] $name: indeks lama dipulihkan secara aman dari isi JSON ($recovered/${targets.size}).")
+                                } else {
+                                    log("[CHECKPOINT] $name: checkpoint lama tidak memiliki .state; posisi tidak dapat dipastikan, mulai dari 0 agar teks tidak terlewati.")
+                                }
+                                recovered
+                            } else {
+                                log("[CHECKPOINT] $name: struktur checkpoint lama tidak cocok dengan file asli; mulai dari 0.")
+                                0
+                            }
+                        } catch (e: Exception) {
+                            log("[CHECKPOINT] $name: gagal membaca checkpoint lama (${e.message}); mulai dari 0.")
+                            0
+                        }
+                    }
             } else {
                 if (prefs.contains(prefKey)) prefs.edit().remove(prefKey).commit()
                 null
