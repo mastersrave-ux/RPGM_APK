@@ -1541,7 +1541,7 @@ class MainActivity : AppCompatActivity() {
                         if (scenarioKey == null) continue
                         if (file.length() > 4_000_000L) {
                             log("[SCAN] Lewati $name (lebih dari 4 MB)")
-                            return@forEach
+                            continue
                         }
                         val raw = bacaFile(file) ?: continue
                         val decoded = xorNaskah(raw, scenarioKey)
@@ -1562,7 +1562,7 @@ class MainActivity : AppCompatActivity() {
                             log("[SCAN] Lewati $name (lebih dari 4 MB)")
                             return@forEach
                         }
-                        val content = bacaFile(file) ?: return@forEach
+                        val content = bacaFile(file) ?: continue
                         content.lineSequence().forEachIndexed { lineIndex, line ->
                             val trimmed = line.trimStart()
                             if (trimmed.startsWith("//") || trimmed.startsWith("*") || trimmed.startsWith("/*")) {
