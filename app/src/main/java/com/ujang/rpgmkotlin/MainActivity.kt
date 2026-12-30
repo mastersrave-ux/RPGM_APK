@@ -1341,8 +1341,8 @@ class MainActivity : AppCompatActivity() {
                 idx = end
 
                 // Simpan data dan indeks setiap batch agar aman jika aplikasi ditutup.
-                // Simpan indeks di penyimpanan privat aplikasi, bukan file .state
-                // pada SAF yang tidak didukung oleh sebagian penyedia dokumen.
+                // JSON checkpoint dan file .state berada di folder proyek (SAF);
+                // SharedPreferences hanya menjadi salinan cadangan indeks.
                 writeJsonToHasil(ckptFolder, name, data)
                 // Simpan indeks ke folder proyek agar dapat dipulihkan setelah update
                 // maupun uninstall-install. SharedPreferences tetap disimpan sebagai cadangan.
