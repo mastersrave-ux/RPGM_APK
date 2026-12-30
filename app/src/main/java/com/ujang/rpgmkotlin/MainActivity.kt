@@ -1162,10 +1162,12 @@ class MainActivity : AppCompatActivity() {
                 continue
             }
 
+            val prefs = getSharedPreferences("translation_checkpoint", MODE_PRIVATE)
+            val prefKey = "idx_" + (projectUri?.toString().orEmpty() + "|" + name).hashCode().toUInt().toString(16)
             val stateText = stateFile?.let { bacaFile(it)?.trim() }
-            val savedIndex = stateText?.toIntOrNull()
+            val savedIndex = if (prefs.contains(prefKey)) prefs.getInt(prefKey, 0) else stateText?.toIntOrNull()
             val validIndex = savedIndex != null && savedIndex in 0..targets.size
-            if (checkpoint != null && stateFile != null && !validIndex) {
+            if (checkpoint != null && savedIndex != null && !validIndex) {
                 log("[CHECKPOINT] Indeks $name tidak valid; mulai ulang dari teks pertama agar tidak ada teks yang terlewati.")
             }
             var idx = if (validIndex) savedIndex!! else 0
@@ -1194,11 +1196,13 @@ class MainActivity : AppCompatActivity() {
                 idx = end
 
                 // Simpan data dan indeks setiap batch agar aman jika aplikasi ditutup.
+                // Simpan indeks di penyimpanan privat aplikasi, bukan file .state
+                // pada SAF yang tidak didukung oleh sebagian penyedia dokumen.
                 writeJsonToHasil(ckptFolder, name, data)
-                val stateText = idx.toString()
-                if (!tulisTeksCheckpointAman(ckptFolder, "$name.state", stateText)) {
-                    throw IllegalStateException("Checkpoint indeks $name gagal disimpan/diverifikasi pada teks $idx. Data checkpoint tetap tersedia; hentikan proses dan coba lagi.")
+                if (!prefs.edit().putInt(prefKey, idx).commit()) {
+                    throw IllegalStateException("Indeks checkpoint $name gagal disimpan ke penyimpanan internal aplikasi pada teks $idx.")
                 }
+                log("[CHECKPOINT] $name tersimpan pada teks $idx.")
                 setProgress(idx, targets.size, "$name • $idx/${targets.size}")
             }
 
@@ -1209,6 +1213,7 @@ class MainActivity : AppCompatActivity() {
             writeJsonToHasil(hasilFolder, name, data)
             ckptFolder.findFile(name)?.delete()
             ckptFolder.findFile("$name.state")?.delete()
+            prefs.edit().remove(prefKey).commit()
             log("[SELESAI] $name")
         }
 
