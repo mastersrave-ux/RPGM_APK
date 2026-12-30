@@ -242,6 +242,7 @@ class MainActivity : AppCompatActivity() {
                     }
                 }.show()
         }
+        action(jsonPage, "Pengaturan Penerjemah Manual") { showManualTranslatorSettings() }
         action(jsonPage, "Pasang manual.txt ke Folder hasil") { mulaiPasangManual() }
 
         // Tab 2 — Plugin JS
@@ -2533,7 +2534,90 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    // Pengisi manual mengikuti Python: Google Translate GTX, tidak bergantung API key Gemini.
+    private fun manualPrefs() = getSharedPreferences("manual_translator", MODE_PRIVATE)
+
+    private fun showManualTranslatorSettings() {
+        val options = arrayOf("Google Translate (tanpa API key)", "DeepL API Free", "DeepL API Pro")
+        val currentProvider = manualPrefs().getString("provider", "google") ?: "google"
+        val selected = when (currentProvider) { "deepl_free" -> 1; "deepl_pro" -> 2; else -> 0 }
+        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24) }
+        val providerSpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, options)
+            setSelection(selected)
+        }
+        layout.addView(TextView(this).apply { text = "Mesin penerjemah"; textSize = 14f })
+        layout.addView(providerSpinner)
+        layout.addView(TextView(this).apply {
+            text = "DeepL API key (disimpan lokal di perangkat; tidak dikirim ke GitHub)"
+            textSize = 13f; setPadding(0, 16, 0, 4)
+        })
+        val keyInput = EditText(this).apply {
+            hint = "Masukkan API key DeepL"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setText(manualPrefs().getString("deepl_key", "") ?: "")
+        }
+        layout.addView(keyInput)
+        AlertDialog.Builder(this).setTitle("Pengaturan Penerjemah Manual").setView(layout)
+            .setNegativeButton("Batal", null)
+            .setPositiveButton("Simpan") { _, _ ->
+                val provider = when (providerSpinner.selectedItemPosition) {
+                    1 -> "deepl_free"; 2 -> "deepl_pro"; else -> "google"
+                }
+                val key = keyInput.text?.toString()?.trim().orEmpty()
+                if (provider != "google" && key.isBlank()) {
+                    Toast.makeText(this, "API key DeepL wajib diisi.", Toast.LENGTH_LONG).show()
+                    return@setPositiveButton
+                }
+                manualPrefs().edit().putString("provider", provider).putString("deepl_key", key).apply()
+                log("[MANUAL] Pengaturan disimpan: ${options[providerSpinner.selectedItemPosition]}.")
+            }.show()
+    }
+
+    private suspend fun deeplTranslateManual(text: String): String? = withContext(Dispatchers.IO) {
+        val prefs = getSharedPreferences("manual_translator", MODE_PRIVATE)
+        val key = prefs.getString("deepl_key", null)?.trim().orEmpty()
+        if (key.isBlank()) {
+            log("[MANUAL] API key DeepL belum diatur. Buka Pengaturan Penerjemah Manual.")
+            return@withContext null
+        }
+        val provider = prefs.getString("provider", "deepl_free") ?: "deepl_free"
+        val endpoint = if (provider == "deepl_pro") "https://api.deepl.com/v2/translate"
+            else "https://api-free.deepl.com/v2/translate"
+        val body = okhttp3.FormBody.Builder().add("text", text).add("target_lang", "ID")
+            .add("preserve_formatting", "1").build()
+        val request = Request.Builder().url(endpoint)
+            .header("Authorization", "DeepL-Auth-Key $key").post(body).build()
+        for (attempt in 1..3) {
+            if (stopFlag) return@withContext null
+            var httpCode = -1
+            val translated = try {
+                client.newCall(request).execute().use { response ->
+                    httpCode = response.code
+                    val responseText = response.body?.string().orEmpty()
+                    if (!response.isSuccessful) {
+                        val detail = try { JSONObject(responseText).optString("message").take(180) }
+                            catch (_: Exception) { responseText.take(180) }
+                        log("[MANUAL/DEEPL] HTTP $httpCode${if (detail.isNotBlank()) ": $detail" else ""}")
+                        null
+                    } else {
+                        JSONObject(responseText).optJSONArray("translations")?.optJSONObject(0)
+                            ?.optString("text")?.takeIf { it.isNotBlank() }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                log("[MANUAL/DEEPL] Gangguan koneksi: ${e.message ?: e.javaClass.simpleName}")
+                null
+            }
+            if (!translated.isNullOrBlank()) return@withContext translated
+            if (stopFlag || httpCode == 401 || httpCode == 403 || httpCode == 456) return@withContext null
+            if (attempt < 3) delay(if (httpCode == 429) 20_000L * attempt else 4_000L)
+        }
+        null
+    }
+
+    // Google Translate GTX tidak membutuhkan API key.
     private suspend fun googleTranslateManual(text: String): String? {
         return withContext(Dispatchers.IO) {
             val url = android.net.Uri.parse("https://translate.googleapis.com/translate_a/single")
@@ -2570,6 +2654,8 @@ class MainActivity : AppCompatActivity() {
                             if (joined.isBlank()) null else joined
                         }
                     }
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     log("[MANUAL] Gangguan koneksi: ${e.message ?: "tidak diketahui"} (percobaan $attempt/4)")
                     null
@@ -2596,7 +2682,9 @@ class MainActivity : AppCompatActivity() {
         if (namaKarakter.any { it.equals(original, ignoreCase = true) }) return source
 
         val (protected, tokens) = amankanKode(source)
-        val translated = googleTranslateManual(protected) ?: return null
+        val provider = manualPrefs().getString("provider", "google") ?: "google"
+        val translated = if (provider == "google") googleTranslateManual(protected)
+            else deeplTranslateManual(protected) ?: return null
         if (!kodeLengkap(translated, tokens)) {
             log("[MANUAL] Token RPG Maker berubah/hilang; teks asli dipertahankan.")
             return null
@@ -2641,7 +2729,12 @@ class MainActivity : AppCompatActivity() {
                 if (readTextFile(backup) != content) {
                     throw IllegalStateException("Backup manual gagal diverifikasi; manual.txt tidak diubah.")
                 }
-                log("[MANUAL] Google Translate GTX | Backup terverifikasi: $backup | antrean ${pending.size} teks")
+                val providerLabel = when (manualPrefs().getString("provider", "google")) {
+                    "deepl_free" -> "DeepL API Free"
+                    "deepl_pro" -> "DeepL API Pro"
+                    else -> "Google Translate GTX"
+                }
+                log("[MANUAL] $providerLabel | Backup terverifikasi: $backup | antrean ${pending.size} teks")
 
                 var completed = 0
                 var succeeded = 0
