@@ -2683,8 +2683,8 @@ class MainActivity : AppCompatActivity() {
 
         val (protected, tokens) = amankanKode(source)
         val provider = manualPrefs().getString("provider", "google") ?: "google"
-        val translated = if (provider == "google") googleTranslateManual(protected)
-            else deeplTranslateManual(protected) ?: return null
+        val translated = (if (provider == "google") googleTranslateManual(protected)
+            else deeplTranslateManual(protected)) ?: return null
         if (!kodeLengkap(translated, tokens)) {
             log("[MANUAL] Token RPG Maker berubah/hilang; teks asli dipertahankan.")
             return null
