@@ -1793,7 +1793,7 @@ class MainActivity : AppCompatActivity() {
         currentCoroutineContext().ensureActive()
         if (stopFlag || depth > 20 || output.size >= 15000) return
         val ekstensi = setOf(".json", ".js", ".csv", ".txt", ".html", ".sl")
-        val folderDilewati = setOf("node_modules", ".git", "temp_checkpoint", "cache", "hasil", "hasil_csv")
+        val folderDilewati = setOf("node_modules", ".git", ".gradle", "temp_checkpoint", "temp", "cache", "backup", "backup_7z", "build", "hasil", "hasil_csv", "scenario_ori")
         folder.listFiles()?.forEach { file ->
             currentCoroutineContext().ensureActive()
             if (stopFlag || output.size >= 15000) return
