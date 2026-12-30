@@ -1728,12 +1728,14 @@ class MainActivity : AppCompatActivity() {
                     log("[SCAN] $status. ${hasil.size} baris kandidat.")
                     withContext(Dispatchers.Main) {
                         Toast.makeText(this@MainActivity, "Scan $status: ${hasil.size} temuan", Toast.LENGTH_LONG).show()
+                        showTaskPopup("Scan $status", "Jumlah file diperiksa: $processed / $totalTargets\nJumlah kandidat teks: ${hasil.size}. Laporan: laporan_scan_android.txt")
                     }
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 log("[SCAN ERROR] ${e.message ?: e.javaClass.simpleName}")
+                showTaskPopup("Scan mengalami error", e.message ?: e.javaClass.simpleName)
             } finally {
                 isRunning = false
             }
@@ -2532,11 +2534,13 @@ class MainActivity : AppCompatActivity() {
                         throw IllegalStateException("Verifikasi reset gagal. Pulihkan dari $backupName.")
                     }
                     log("[MANUAL] Semua ARTI dikosongkan. Backup terverifikasi: $backupName")
+                    showTaskPopup("Reset manual selesai", "Semua kolom ARTI dikosongkan. Backup aman: $backupName")
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 log("[MANUAL RESET ERROR] ${e.message ?: e.javaClass.simpleName}")
+                showTaskPopup("Reset manual gagal", e.message ?: e.javaClass.simpleName)
             } finally {
                 isRunning = false
             }
@@ -2573,11 +2577,13 @@ class MainActivity : AppCompatActivity() {
                         throw IllegalStateException("Verifikasi hasil gagal. Pulihkan dari $backupName.")
                     }
                     log("[MANUAL] $count baris kosong disamakan dengan ASLI. Backup: $backupName")
+                    showTaskPopup("Samakan manual selesai", "$count baris ARTI kosong disamakan dengan ASLI. Backup: $backupName")
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 log("[MANUAL MATCH ERROR] ${e.message ?: e.javaClass.simpleName}")
+                showTaskPopup("Samakan manual gagal", e.message ?: e.javaClass.simpleName)
             } finally {
                 isRunning = false
             }
@@ -2756,7 +2762,7 @@ class MainActivity : AppCompatActivity() {
         scope.launch(Dispatchers.IO) {
             try {
                 val content = readTextFile("manual.txt")
-                if (content.isNullOrBlank()) { log("[!] manual.txt kosong/tidak ditemukan"); return@launch }
+                if (content.isNullOrBlank()) { log("[!] manual.txt kosong/tidak ditemukan"); showTaskPopup("Isi manual tidak dapat dimulai", "manual.txt kosong atau tidak ditemukan."); return@launch }
                 if (kamus.isEmpty() || namaKarakter.isEmpty()) loadKeysAndKamus()
                 val lines = content.removePrefix("\uFEFF").lines().toMutableList()
                 val pending = mutableListOf<Pair<Int, String>>()
@@ -2772,7 +2778,7 @@ class MainActivity : AppCompatActivity() {
                         }
                     }
                 }
-                if (pending.isEmpty()) { log("[MANUAL] Tidak ada kolom ARTI kosong."); return@launch }
+                if (pending.isEmpty()) { log("[MANUAL] Tidak ada kolom ARTI kosong."); showTaskPopup("Isi manual selesai", "Tidak ada kolom ARTI kosong yang perlu diterjemahkan."); return@launch }
 
                 val backup = "manual_backup_${System.currentTimeMillis()}.txt"
                 tulisTeksRoot(backup, content)
@@ -2804,12 +2810,18 @@ class MainActivity : AppCompatActivity() {
                     setProgress(completed, pending.size, "Isi manual: $completed/${pending.size}")
                     if (!stopFlag && index < pending.lastIndex) delay(1_500L)
                 }
-                if (stopFlag) log("[MANUAL] Dihentikan. Hasil parsial tersimpan; berhasil $succeeded dari $completed.")
-                else log("[MANUAL] Selesai. Berhasil $succeeded dari ${pending.size}; yang gagal tetap kosong.")
+                if (stopFlag) {
+                    log("[MANUAL] Dihentikan. Hasil parsial tersimpan; berhasil $succeeded dari $completed.")
+                    showTaskPopup("Isi manual dihentikan", "Hasil parsial sudah disimpan. Berhasil $succeeded dari $completed teks.")
+                } else {
+                    log("[MANUAL] Selesai. Berhasil $succeeded dari ${pending.size}; yang gagal tetap kosong.")
+                    showTaskPopup("Isi manual selesai", "Berhasil menerjemahkan $succeeded dari ${pending.size} teks. Periksa manual.txt.")
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 log("[MANUAL ERROR] ${e.message ?: e.javaClass.simpleName}")
+                showTaskPopup("Isi manual mengalami error", e.message ?: e.javaClass.simpleName)
             } finally {
                 isRunning = false
             }
@@ -3205,6 +3217,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 if (apiKeys.isEmpty()) {
                     log("[CSV] api_keys.txt belum ada atau kosong")
+                    showTaskPopup("Terjemahan CSV tidak dimulai", "api_keys.txt belum ada atau kosong.")
                     return@launch
                 }
 
@@ -3292,13 +3305,16 @@ class MainActivity : AppCompatActivity() {
                 if (stopped) {
                     log("[CSV] Dihentikan. Hasil parsial disimpan dan diverifikasi di hasil_csv/game_messages.csv")
                     statusText.text = "CSV dihentikan • hasil parsial disimpan"
+                    showTaskPopup("Terjemahan CSV dihentikan", "Hasil parsial sudah disimpan dan diverifikasi di hasil_csv/game_messages.csv.")
                 } else {
                     log("[CSV] Selesai. Hasil disimpan dan diverifikasi di hasil_csv/game_messages.csv")
                     statusText.text = "Terjemahan CSV selesai"
+                    showTaskPopup("Terjemahan CSV selesai", "File hasil_csv/game_messages.csv berhasil disimpan dan diverifikasi.")
                 }
             } catch (e: Exception) {
                 log("[CSV ERROR] ${e.message ?: e.javaClass.simpleName}")
                 statusText.text = "Terjemahan CSV gagal"
+                showTaskPopup("Terjemahan CSV mengalami error", e.message ?: e.javaClass.simpleName)
             } finally {
                 isRunning = false
                 setProgress(0, 0, "Siap")
