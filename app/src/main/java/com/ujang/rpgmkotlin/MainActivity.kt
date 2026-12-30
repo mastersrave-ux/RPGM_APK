@@ -2744,12 +2744,16 @@ class MainActivity : AppCompatActivity() {
                         log("[CSV] Backup asli tidak ditemukan.")
                         return@withContext
                     }
+                    val batasCsv = 32L * 1024L * 1024L
+                    if (backup.length() > batasCsv || target.length() > batasCsv) {
+                        throw IllegalStateException("CSV melebihi batas aman 32 MB.")
+                    }
                     val bytes = contentResolver.openInputStream(backup.uri)?.use { it.readBytes() }
                         ?: throw IllegalStateException("Backup CSV tidak dapat dibaca.")
                     val previous = contentResolver.openInputStream(target.uri)?.use { it.readBytes() }
                         ?: throw IllegalStateException("CSV saat ini tidak dapat dibaca.")
-                    if (bytes.size > 32 * 1024 * 1024 || previous.size > 32 * 1024 * 1024) {
-                        throw IllegalStateException("CSV melebihi batas aman 32 MB.")
+                    if (bytes.size > batasCsv || previous.size > batasCsv) {
+                        throw IllegalStateException("Ukuran aktual CSV melebihi batas aman 32 MB.")
                     }
                     try {
                         contentResolver.openOutputStream(target.uri, "wt")?.use { it.write(bytes) }
