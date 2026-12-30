@@ -2123,6 +2123,37 @@ class MainActivity : AppCompatActivity() {
         if (processed[0] >= 5000) log("[NASKAH] Batas 5.000 file tercapai.")
     }
 
+    // Periksa kedalaman sebelum Gson mem-parse agar JSON bersarang ekstrem
+    // tidak lebih dulu memicu rekursi parser yang terlalu dalam.
+    private fun kedalamanJsonAman(raw: String, batas: Int): Boolean {
+        var depth = 0
+        var inString = false
+        var escaped = false
+        for (ch in raw) {
+            if (inString) {
+                if (escaped) {
+                    escaped = false
+                } else when (ch) {
+                    '\\' -> escaped = true
+                    '"' -> inString = false
+                }
+                continue
+            }
+            when (ch) {
+                '"' -> inString = true
+                '{', '[' -> {
+                    depth++
+                    if (depth > batas) return false
+                }
+                '}', ']' -> {
+                    depth--
+                    if (depth < 0) return false
+                }
+            }
+        }
+        return !inString && depth == 0
+    }
+
     private fun collectMissionTargets(
         element: JsonElement,
         setter: (JsonElement) -> Unit,
@@ -2192,6 +2223,10 @@ class MainActivity : AppCompatActivity() {
                         continue
                     }
                     val raw = originalBytes.toString(Charsets.UTF_8)
+                    if (!kedalamanJsonAman(raw, 128)) {
+                        log("[MISI] Lewati $name: struktur JSON tidak valid atau melebihi 128 tingkat.")
+                        continue
+                    }
                     val json = try { JsonParser.parseString(raw) } catch (_: Exception) { continue }
                     val targets = mutableListOf<MissionTarget>()
                     collectMissionTargets(json, { _ -> }, targets)
