@@ -104,11 +104,20 @@ class MainActivity : AppCompatActivity() {
         ActivityResultContracts.OpenDocumentTree()
     ) { uri ->
         if (uri != null) {
-            contentResolver.takePersistableUriPermission(
-                uri,
-                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-            )
-            projectUri = uri
+            try {
+                contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                )
+                projectUri = uri
+                getSharedPreferences("project_folder", MODE_PRIVATE)
+                    .edit().putString("tree_uri", uri.toString()).apply()
+            } catch (e: Exception) {
+                projectUri = null
+                log("[FOLDER ERROR] Izin folder tidak dapat disimpan: ${e.message}")
+                Toast.makeText(this@MainActivity, "Izin folder gagal disimpan. Pilih folder kembali.", Toast.LENGTH_LONG).show()
+                return@registerForActivityResult
+            }
             log("Folder proyek dipilih: $uri")
             statusText.text = "Memuat konfigurasi proyek..."
             configJob = scope.launch {
@@ -393,8 +402,38 @@ class MainActivity : AppCompatActivity() {
         setContentView(root)
 
         log("=== RPG Maker MV/MZ All-in-One Suite v2.9 Android ===")
-        log("Pilih tab modul, pilih folder game, lalu jalankan tombol proses.")
-        log("Modul RPGM Suite Android sedang disiapkan.")
+        val savedTreeUri = getSharedPreferences("project_folder", MODE_PRIVATE)
+            .getString("tree_uri", null)
+        if (!savedTreeUri.isNullOrBlank()) {
+            val restoredUri = runCatching { Uri.parse(savedTreeUri) }.getOrNull()
+            val hasPersistedGrant = restoredUri != null &&
+                contentResolver.persistedUriPermissions.any { permission ->
+                    permission.uri == restoredUri && permission.isReadPermission && permission.isWritePermission
+                }
+            if (restoredUri != null && hasPersistedGrant) {
+                projectUri = restoredUri
+                log("[FOLDER] Folder proyek sebelumnya dipulihkan otomatis.")
+                statusText.text = "Memuat folder proyek..."
+                configJob = scope.launch {
+                    try {
+                        withContext(Dispatchers.IO) { loadKeysAndKamus() }
+                        statusText.text = "Folder siap"
+                        log("[FOLDER] Folder proyek siap digunakan.")
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        statusText.text = "Folder dipulihkan; konfigurasi gagal"
+                        log("[KONFIGURASI ERROR] ${e.message ?: e.javaClass.simpleName}")
+                    }
+                }
+            } else {
+                log("[FOLDER] Izin folder lama tidak tersedia. Pilih folder utama game kembali; data proyek tidak dihapus.")
+                statusText.text = "Pilih Folder Utama Game"
+            }
+        } else {
+            log("Pilih folder game, lalu jalankan tombol proses.")
+        }
+        log("Modul RPGM Suite Android siap.")
     }
 
     // ===================== HELPER FILE (SAF) =====================
