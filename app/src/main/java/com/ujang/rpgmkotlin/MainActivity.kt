@@ -783,6 +783,8 @@ class MainActivity : AppCompatActivity() {
                     rapikanHasil(asli, pulihkanKode(h, kode), lebar)
                 }
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             log("[INFO] Parse batch gagal, fallback single")
             items.map { translateSingle(it.first, it.second) }
