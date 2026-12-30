@@ -1296,7 +1296,7 @@ class MainActivity : AppCompatActivity() {
                 batch.zip(translated).forEach { (target, result) ->
                     if (result.trim() == target.teks.trim() &&
                         target.teks.trim() !in kamus && target.teks.trim() !in namaKarakter &&
-                        Regex("[A-Za-z]").containsMatchIn(POLA_KODE_RPGM.replace(target.teks, ""))) {
+                        kemungkinanBahasaInggris(target.teks)) {
                         gagalManual.add(target.teks)
                     }
                     target.apply(result)
@@ -2613,6 +2613,34 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+
+    // Hindari memasukkan teks Indonesia yang memang tidak perlu diterjemahkan ke manual.txt.
+    // Pemeriksaan konservatif: hanya tandai sebagai kemungkinan Inggris bila ada >=2 kata umum
+    // Inggris dan tidak ditemukan penanda kata umum Indonesia.
+    private fun kemungkinanBahasaInggris(teks: String): Boolean {
+        val bersih = POLA_KODE_RPGM.replace(teks, " ").lowercase()
+        val kata = Regex("[\\p{L}']+").findAll(bersih).map { it.value }.toList()
+        if (kata.size < 2) return false
+        val indonesia = setOf(
+            "aku", "saya", "kamu", "dia", "kami", "kita", "yang", "dan", "di", "ke",
+            "dari", "ini", "itu", "sudah", "belum", "tidak", "apa", "ada", "untuk",
+            "dengan", "karena", "tapi", "tetapi", "kalau", "bukan", "akan", "hari",
+            "bisa", "lebih", "pada", "dalam", "ya", "kan", "sejenak", "napas",
+            "pelajaran", "selesai", "aku", "engkau", "mereka", "kami", "pun"
+        )
+        if (kata.any { it in indonesia }) return false
+        val inggris = setOf(
+            "the", "and", "you", "your", "he", "she", "it", "we", "they", "is",
+            "are", "was", "were", "to", "of", "in", "on", "for", "with", "that",
+            "this", "what", "where", "when", "why", "how", "but", "not", "have",
+            "has", "had", "do", "does", "did", "as", "at", "be", "because", "if",
+            "then", "than", "so", "my", "me", "his", "her", "their", "there",
+            "business", "seems", "feels", "hold", "wait", "oh", "yeah", "no",
+            "yes", "would", "could", "should", "can", "will", "just", "about",
+            "from", "into", "out", "up", "down", "after", "before", "least"
+        )
+        return kata.count { it in inggris } >= 2
+    }
 
     private fun catatManualGagal(filename: String, texts: List<String>): Boolean {
         val manualFile = findFile("manual.txt")
