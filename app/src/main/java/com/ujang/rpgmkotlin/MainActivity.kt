@@ -829,7 +829,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private suspend fun translateSingle(text: String, lebarMaks: Int?): String {
+    private suspend fun translateSingle(text: String, lebarMaks: Int?, failedTexts: MutableList<String>? = null): String {
         if (text.isBlank()) return text
         val kunci = text.trim()
         if (kamus.containsKey(kunci)) return kamus[kunci]!!
@@ -859,10 +859,14 @@ class MainActivity : AppCompatActivity() {
             $aman
         """.trimIndent()
 
-        val mentah = panggilGemini(prompt) ?: return text
+        val mentah = panggilGemini(prompt) ?: run {
+            if (failedTexts != null && text !in failedTexts) failedTexts.add(text)
+            return text
+        }
 
         if (!kodeLengkap(mentah, daftarKode)) {
             log("[!] Token kode hilang, pertahankan asli")
+            if (failedTexts != null && text !in failedTexts) failedTexts.add(text)
             return text
         }
 
@@ -870,9 +874,9 @@ class MainActivity : AppCompatActivity() {
         return rapikanHasil(text, pulih, lebarMaks)
     }
 
-    private suspend fun translateBatch(items: List<Pair<String, Int?>>): List<String> {
+    private suspend fun translateBatch(items: List<Pair<String, Int?>>, failedTexts: MutableList<String>? = null): List<String> {
         if (items.isEmpty()) return emptyList()
-        if (items.size == 1) return listOf(translateSingle(items[0].first, items[0].second))
+        if (items.size == 1) return listOf(translateSingle(items[0].first, items[0].second, failedTexts))
 
         val amanList = mutableListOf<String>()
         val petaKode = mutableListOf<List<String>>()
@@ -904,7 +908,7 @@ class MainActivity : AppCompatActivity() {
         val mentah = panggilGemini(prompt, modeJson = true)
         if (mentah == null) {
             log("[INFO] Batch gagal, fallback ke single...")
-            return items.map { translateSingle(it.first, it.second) }
+            return items.map { translateSingle(it.first, it.second, failedTexts) }
         }
 
         return try {
@@ -912,7 +916,7 @@ class MainActivity : AppCompatActivity() {
             if (hasilList.size != items.size) {
                 log("[INFO] Jumlah tidak cocok, bagi dua...")
                 val mid = items.size / 2
-                return translateBatch(items.subList(0, mid)) + translateBatch(items.subList(mid, items.size))
+                return translateBatch(items.subList(0, mid), failedTexts) + translateBatch(items.subList(mid, items.size), failedTexts)
             }
 
             hasilList.mapIndexed { idx, h ->
@@ -922,7 +926,7 @@ class MainActivity : AppCompatActivity() {
                     kamus[asli.trim()] ?: asli
                 } else if (h.isBlank() || !kodeLengkap(h, kode)) {
                     log("[API] Hasil batch kosong atau token kode tidak lengkap; coba ulang satu per satu.")
-                    translateSingle(asli, lebar)
+                    translateSingle(asli, lebar, failedTexts)
                 } else {
                     rapikanHasil(asli, pulihkanKode(h, kode), lebar)
                 }
@@ -1292,13 +1296,8 @@ class MainActivity : AppCompatActivity() {
                 if (stopFlag) break
                 val end = min(idx + UKURAN_BATCH, targets.size)
                 val batch = targets.subList(idx, end)
-                val translated = translateBatch(batch.map { it.teks to it.lebar })
+                val translated = translateBatch(batch.map { it.teks to it.lebar }, gagalManual)
                 batch.zip(translated).forEach { (target, result) ->
-                    if (result.trim() == target.teks.trim() &&
-                        target.teks.trim() !in kamus && target.teks.trim() !in namaKarakter &&
-                        kemungkinanBahasaInggris(target.teks)) {
-                        gagalManual.add(target.teks)
-                    }
                     target.apply(result)
                 }
                 if (gagalManual.isNotEmpty()) {
@@ -2621,34 +2620,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-
-    // Hindari memasukkan teks Indonesia yang memang tidak perlu diterjemahkan ke manual.txt.
-    // Pemeriksaan konservatif: hanya tandai sebagai kemungkinan Inggris bila ada >=2 kata umum
-    // Inggris dan tidak ditemukan penanda kata umum Indonesia.
-    private fun kemungkinanBahasaInggris(teks: String): Boolean {
-        val bersih = POLA_KODE_RPGM.replace(teks, " ").lowercase()
-        val kata = Regex("[\\p{L}']+").findAll(bersih).map { it.value }.toList()
-        if (kata.size < 2) return false
-        val indonesia = setOf(
-            "aku", "saya", "kamu", "dia", "kami", "kita", "yang", "dan", "di", "ke",
-            "dari", "ini", "itu", "sudah", "belum", "tidak", "apa", "ada", "untuk",
-            "dengan", "karena", "tapi", "tetapi", "kalau", "bukan", "akan", "hari",
-            "bisa", "lebih", "pada", "dalam", "ya", "kan", "sejenak", "napas",
-            "pelajaran", "selesai", "aku", "engkau", "mereka", "kami", "pun"
-        )
-        if (kata.any { it in indonesia }) return false
-        val inggris = setOf(
-            "the", "and", "you", "your", "he", "she", "it", "we", "they", "is",
-            "are", "was", "were", "to", "of", "in", "on", "for", "with", "that",
-            "this", "what", "where", "when", "why", "how", "but", "not", "have",
-            "has", "had", "do", "does", "did", "as", "at", "be", "because", "if",
-            "then", "than", "so", "my", "me", "his", "her", "their", "there",
-            "business", "seems", "feels", "hold", "wait", "oh", "yeah", "no",
-            "yes", "would", "could", "should", "can", "will", "just", "about",
-            "from", "into", "out", "up", "down", "after", "before", "least"
-        )
-        return kata.count { it in inggris } >= 2
-    }
 
     private fun catatManualGagal(filename: String, texts: List<String>): Boolean {
         val manualFile = findFile("manual.txt")
