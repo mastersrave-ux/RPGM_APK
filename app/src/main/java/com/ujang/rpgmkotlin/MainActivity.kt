@@ -2745,16 +2745,23 @@ class MainActivity : AppCompatActivity() {
                                 }
                                 log("[CSV] Hasil terpasang dan terverifikasi. Backup asli dipertahankan.")
                             } catch (installError: Exception) {
-                                try {
-                                    contentResolver.openOutputStream(target.uri, "wt")?.use { it.write(originalBytes) }
+                                val rollbackError = try {
+                                    contentResolver.openOutputStream(target.uri, "wt")?.use { out ->
+                                        out.write(originalBytes)
+                                        out.flush()
+                                    } ?: throw IllegalStateException("Tidak dapat membuka file untuk pemulihan.")
                                     val restored = contentResolver.openInputStream(target.uri)?.use { it.readBytes() }
                                     if (restored == null || !restored.contentEquals(originalBytes)) {
                                         throw IllegalStateException("Pemulihan otomatis tidak terverifikasi.")
                                     }
-                                    throw IllegalStateException("${installError.message}. File sebelum pemasangan berhasil dipulihkan.")
-                                } catch (restoreError: Exception) {
-                                    if (restoreError.message?.contains("berhasil dipulihkan") == true) throw restoreError
-                                    throw IllegalStateException("${installError.message}; PEMULIHAN GAGAL: ${restoreError.message}")
+                                    null
+                                } catch (e: Exception) {
+                                    e
+                                }
+                                if (rollbackError == null) {
+                                    throw IllegalStateException("${installError.message}. File sebelum pemasangan berhasil dipulihkan dan diverifikasi.")
+                                } else {
+                                    throw IllegalStateException("${installError.message}; PEMULIHAN GAGAL: ${rollbackError.message}")
                                 }
                             }
                         }
@@ -2803,15 +2810,22 @@ class MainActivity : AppCompatActivity() {
                         }
                         log("[CSV] File asli berhasil dipulihkan dan diverifikasi.")
                     } catch (restoreError: Exception) {
-                        try {
-                            contentResolver.openOutputStream(target.uri, "wt")?.use { it.write(previous) }
+                        val rollbackError = try {
+                            contentResolver.openOutputStream(target.uri, "wt")?.use { out ->
+                                out.write(previous)
+                                out.flush()
+                            } ?: throw IllegalStateException("Tidak dapat membuka file untuk rollback.")
                             val rolledBack = contentResolver.openInputStream(target.uri)?.use { it.readBytes() }
                             if (rolledBack == null || !rolledBack.contentEquals(previous)) {
                                 throw IllegalStateException("Rollback tidak terverifikasi.")
                             }
-                            throw IllegalStateException("${restoreError.message}. File sebelumnya berhasil dikembalikan.")
-                        } catch (rollbackError: Exception) {
-                            if (rollbackError.message?.contains("berhasil dikembalikan") == true) throw rollbackError
+                            null
+                        } catch (e: Exception) {
+                            e
+                        }
+                        if (rollbackError == null) {
+                            throw IllegalStateException("${restoreError.message}. File sebelumnya berhasil dikembalikan dan diverifikasi.")
+                        } else {
                             throw IllegalStateException("${restoreError.message}; ROLLBACK GAGAL: ${rollbackError.message}")
                         }
                     }
