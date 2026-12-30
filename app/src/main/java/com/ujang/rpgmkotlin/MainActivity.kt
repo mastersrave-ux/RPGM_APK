@@ -113,6 +113,8 @@ class MainActivity : AppCompatActivity() {
                 try {
                     withContext(Dispatchers.IO) { loadKeysAndKamus() }
                     statusText.text = "Folder siap"
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     statusText.text = "Folder dipilih"
                     log("[KONFIGURASI ERROR] ${e.message ?: e.javaClass.simpleName}")
