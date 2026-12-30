@@ -1096,6 +1096,10 @@ class MainActivity : AppCompatActivity() {
                 log("[!] Gagal membaca $name")
                 continue
             }
+            if (!kedalamanJsonAman(jsonText, 128)) {
+                log("[!] Lewati $name: struktur JSON melebihi 128 tingkat atau tidak seimbang.")
+                continue
+            }
             val data = try { JsonParser.parseString(jsonText) }
             catch (e: Exception) {
                 log("[!] Gagal parse $name: ${e.message}")
@@ -1253,6 +1257,10 @@ class MainActivity : AppCompatActivity() {
                     }
                     try {
                         val jsonText = bacaFile(file) ?: return@forEachIndexed
+                        if (!kedalamanJsonAman(jsonText, 128)) {
+                            log("[RAPI] Lewati $name: struktur JSON melebihi 128 tingkat atau tidak seimbang.")
+                            return@forEachIndexed
+                        }
                         val data = JsonParser.parseString(jsonText)
                         val targets = kumpulkanSemuaTarget(name, data)
                         var diubah = 0
@@ -1328,6 +1336,9 @@ class MainActivity : AppCompatActivity() {
                         }
                         val jsonText = bacaFile(file)
                             ?: throw IllegalStateException("File hasil tidak dapat dibaca.")
+                        if (!kedalamanJsonAman(jsonText, 128)) {
+                            throw IllegalStateException("Struktur JSON melebihi 128 tingkat atau tidak seimbang.")
+                        }
                         val data = JsonParser.parseString(jsonText)
                         val targets = kumpulkanSemuaTarget(filename, data)
                         var pasang = 0
