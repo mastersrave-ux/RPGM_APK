@@ -1278,86 +1278,57 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun tulisTeksCheckpointAman(folder: DocumentFile, name: String, value: String): Boolean {
-        val bytes = value.toByteArray(Charsets.UTF_8)
-        val suffix = System.currentTimeMillis().toString() + "_" + (0..9999).random().toString()
-        val tempName = "$name.tmp_$suffix"
-        val backupName = "$name.bak_$suffix"
-        val temp = folder.createFile("text/plain", tempName) ?: return false
-        var backup: DocumentFile? = null
-
-        fun writeAndVerify(target: DocumentFile, content: String): Boolean {
-            val payload = content.toByteArray(Charsets.UTF_8)
-            return try {
-                val written = contentResolver.openOutputStream(target.uri, "wt")?.use { out ->
-                    out.write(payload)
-                    out.flush()
-                    true
-                } ?: false
-                written && bacaFile(target) == content
-            } catch (_: Exception) {
-                false
-            }
+        // Indeks checkpoint hanya berupa angka. Hindari rename/move SAF yang
+        // tidak didukung oleh sebagian penyedia dokumen Android.
+        val existing = folder.findFile(name)
+        val target = existing ?: try {
+            folder.createFile("text/plain", name)
+        } catch (e: Exception) {
+            log("[CHECKPOINT] Tidak dapat membuat $name: ${e.message ?: e.javaClass.simpleName}")
+            null
+        } ?: run {
+            log("[CHECKPOINT] Provider penyimpanan tidak dapat membuat file $name.")
+            return false
         }
 
-        try {
-            if (!writeAndVerify(temp, value)) return false
-            val existing = folder.findFile(name)
-            if (existing != null) {
-                // SAF providers may reject renameTo() for files in picked folders.
-                // Keep the old value in memory and use verified in-place writing as fallback.
-                if (!existing.renameTo(backupName)) {
-                    val oldValue = bacaFile(existing) ?: return false
-                    val saved = writeAndVerify(existing, value)
-                    if (saved) {
-                        log("[CHECKPOINT] Provider penyimpanan menolak rename; indeks $name disimpan dengan verifikasi langsung.")
-                        return true
-                    }
-                    writeAndVerify(existing, oldValue)
-                    log("[CHECKPOINT] Gagal menulis indeks langsung; nilai sebelumnya dipulihkan.")
-                    return false
-                }
-                backup = folder.findFile(backupName) ?: return false
+        val previous = if (existing != null) bacaFile(existing) else null
+        val bytes = value.toByteArray(Charsets.UTF_8)
+        return try {
+            val output = contentResolver.openOutputStream(target.uri, "wt")
+            if (output == null) {
+                log("[CHECKPOINT] OutputStream untuk $name bernilai null.")
+                return false
             }
-
-            if (!temp.renameTo(name)) {
-                if (backup != null) {
-                    val restored = backup!!.renameTo(name)
-                    if (!restored) log("[CHECKPOINT] Peringatan: backup indeks $name belum dapat dipulihkan otomatis.")
-                    val restoredFile = folder.findFile(name)
-                    if (restoredFile != null) {
-                        val oldValue = bacaFile(restoredFile)
-                        if (oldValue != null && writeAndVerify(restoredFile, value)) {
-                            log("[CHECKPOINT] Indeks $name berhasil disimpan melalui fallback tulis langsung.")
-                            return true
-                        }
-                    }
-                } else {
-                    val direct = folder.createFile("text/plain", name)
-                    if (direct != null && writeAndVerify(direct, value)) {
-                        log("[CHECKPOINT] Indeks $name berhasil disimpan melalui fallback tulis langsung.")
-                        return true
+            output.use { stream ->
+                stream.write(bytes)
+                stream.flush()
+            }
+            val installed = folder.findFile(name) ?: target
+            val actual = bacaFile(installed)
+            if (actual == value) {
+                log("[CHECKPOINT] Indeks $name tersimpan dan terverifikasi: $value.")
+                true
+            } else {
+                log("[CHECKPOINT] Verifikasi $name tidak cocok. Diharapkan '$value', terbaca '${actual ?: "TIDAK TERBACA"}'.")
+                if (previous != null) {
+                    try {
+                        contentResolver.openOutputStream(target.uri, "wt")?.use { it.write(previous.toByteArray(Charsets.UTF_8)); it.flush() }
+                    } catch (restore: Exception) {
+                        log("[CHECKPOINT] Pemulihan indeks lama gagal: ${restore.message ?: restore.javaClass.simpleName}")
                     }
                 }
-                return false
+                false
             }
-
-            val installed = folder.findFile(name) ?: run {
-                backup?.renameTo(name)
-                return false
-            }
-            if (bacaFile(installed) != value) {
-                installed.delete()
-                backup?.renameTo(name)
-                return false
-            }
-            backup?.delete()
-            return true
         } catch (e: Exception) {
-            log("[CHECKPOINT] Detail kegagalan indeks $name: ${e.message ?: e.javaClass.simpleName}")
-            if (folder.findFile(name) == null) backup?.renameTo(name)
-            return false
-        } finally {
-            folder.findFile(tempName)?.delete()
+            log("[CHECKPOINT] Gagal menulis $name secara langsung: ${e.message ?: e.javaClass.simpleName}")
+            if (previous != null) {
+                try {
+                    contentResolver.openOutputStream(target.uri, "wt")?.use { it.write(previous.toByteArray(Charsets.UTF_8)); it.flush() }
+                } catch (restore: Exception) {
+                    log("[CHECKPOINT] Pemulihan indeks lama gagal: ${restore.message ?: restore.javaClass.simpleName}")
+                }
+            }
+            false
         }
     }
 
