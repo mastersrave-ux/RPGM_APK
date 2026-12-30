@@ -2663,24 +2663,32 @@ class MainActivity : AppCompatActivity() {
                 scope.launch {
                     try {
                         withContext(Dispatchers.IO) {
+                            val batasCsv = 32L * 1024L * 1024L
+                            if (source.length() > batasCsv || target.length() > batasCsv) {
+                                throw IllegalStateException("CSV melebihi batas aman 32 MB.")
+                            }
                             val sourceBytes = contentResolver.openInputStream(source.uri)?.use { it.readBytes() }
                                 ?: throw IllegalStateException("Hasil CSV tidak dapat dibaca.")
                             val originalBytes = contentResolver.openInputStream(target.uri)?.use { it.readBytes() }
                                 ?: throw IllegalStateException("CSV saat ini tidak dapat dibaca.")
-                            if (sourceBytes.size > 32 * 1024 * 1024 || originalBytes.size > 32 * 1024 * 1024) {
-                                throw IllegalStateException("CSV melebihi batas aman 32 MB.")
+                            if (sourceBytes.size > batasCsv || originalBytes.size > batasCsv) {
+                                throw IllegalStateException("Ukuran aktual CSV melebihi batas aman 32 MB.")
                             }
 
                             val existingBackup = root.findFile("game_messages.csv.asli")
                             val backup = existingBackup ?: root.createFile("text/csv", "game_messages.csv.asli")
                                 ?: throw IllegalStateException("Tidak dapat membuat backup CSV.")
                             if (existingBackup == null) {
-                                contentResolver.openOutputStream(backup.uri, "wt")?.use { it.write(originalBytes) }
-                                    ?: throw IllegalStateException("Gagal menulis backup CSV.")
-                                val verifiedBackup = contentResolver.openInputStream(backup.uri)?.use { it.readBytes() }
-                                if (verifiedBackup == null || !verifiedBackup.contentEquals(originalBytes)) {
+                                try {
+                                    contentResolver.openOutputStream(backup.uri, "wt")?.use { it.write(originalBytes); it.flush() }
+                                        ?: throw IllegalStateException("Gagal menulis backup CSV.")
+                                    val verifiedBackup = contentResolver.openInputStream(backup.uri)?.use { it.readBytes() }
+                                    if (verifiedBackup == null || !verifiedBackup.contentEquals(originalBytes)) {
+                                        throw IllegalStateException("Verifikasi backup gagal.")
+                                    }
+                                } catch (backupError: Exception) {
                                     backup.delete()
-                                    throw IllegalStateException("Verifikasi backup gagal. CSV saat ini tidak diubah.")
+                                    throw IllegalStateException("Backup gagal dibuat dan file CSV belum diubah: ${backupError.message}")
                                 }
                             } else {
                                 val verifiedBackup = contentResolver.openInputStream(backup.uri)?.use { it.readBytes() }
