@@ -414,6 +414,18 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun showTaskPopup(title: String, message: String) {
+        runOnUiThread {
+            if (!isFinishing && !isDestroyed) {
+                androidx.appcompat.app.AlertDialog.Builder(this)
+                    .setTitle(title)
+                    .setMessage(message)
+                    .setPositiveButton("OK", null)
+                    .show()
+            }
+        }
+    }
+
     private fun setProgress(current: Int, total: Int, label: String = "") {
         runOnUiThread {
             if (total > 0) {
@@ -1069,10 +1081,13 @@ class MainActivity : AppCompatActivity() {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                log("[ERROR] ${e.message}")
+                val detail = e.message ?: e.javaClass.simpleName
+                log("[ERROR] $detail")
+                showTaskPopup("Translate mengalami error", "$detail\\n\\nPeriksa panel log. File checkpoint tetap dapat digunakan untuk melanjutkan jika tersedia.")
             } finally {
                 isRunning = false
-                statusText.text = "Selesai / Dihentikan"
+                statusText.text = if (stopFlag) "Dihentikan" else "Selesai"
+                if (stopFlag) showTaskPopup("Translate dihentikan", "Proses dihentikan. Jalankan kembali untuk melanjutkan dari checkpoint.")
             }
         }
     }
@@ -1202,7 +1217,7 @@ class MainActivity : AppCompatActivity() {
         } else {
             log("=== SEMUA PROSES SELESAI ===")
             withContext(Dispatchers.Main) {
-                Toast.makeText(this@MainActivity, "Translate selesai", Toast.LENGTH_LONG).show()
+                showTaskPopup("Semua tugas selesai", "Seluruh proses translate telah selesai. Periksa folder hasil untuk melihat file terjemahan.")
             }
         }
     }
