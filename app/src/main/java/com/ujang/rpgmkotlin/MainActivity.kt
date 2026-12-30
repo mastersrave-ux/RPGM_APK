@@ -1388,6 +1388,31 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    // Pembacaan khusus pencarian: batasi byte aktual agar metadata SAF yang keliru
+    // tidak membuat readBytes() menghabiskan memori pada file yang sangat besar.
+    private fun bacaFilePencarian(file: DocumentFile): String? {
+        val batas = 4_000_000
+        return try {
+            if (file.length() > batas.toLong()) return null
+            val input = contentResolver.openInputStream(file.uri) ?: return null
+            val output = java.io.ByteArrayOutputStream()
+            input.use { stream ->
+                val buffer = ByteArray(8192)
+                var total = 0
+                while (true) {
+                    val dibaca = stream.read(buffer)
+                    if (dibaca < 0) break
+                    total += dibaca
+                    if (total > batas) return null
+                    output.write(buffer, 0, dibaca)
+                }
+            }
+            String(output.toByteArray(), Charsets.UTF_8)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     private fun bacaFile(file: DocumentFile, logErrors: Boolean = true): String? {
         return try {
             if (file.length() > 32L * 1024L * 1024L) {
@@ -1706,9 +1731,9 @@ class MainActivity : AppCompatActivity() {
                                 if (contohLewati.size < 5) contohLewati.add("$name (>4 MB)")
                                 return@forEachIndexed
                             }
-                            val raw = bacaFile(file, logErrors = false) ?: run {
-                                jumlahError++
-                                if (contohError.size < 5) contohError.add("$name: tidak dapat dibaca")
+                            val raw = bacaFilePencarian(file) ?: run {
+                                jumlahLewati++
+                                if (contohLewati.size < 5) contohLewati.add("$name (tidak terbaca atau ukuran aktual melebihi 4 MB)")
                                 return@forEachIndexed
                             }
                             val content = if (name.endsWith(".sl", true)) {
