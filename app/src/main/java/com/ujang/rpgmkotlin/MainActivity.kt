@@ -1509,14 +1509,17 @@ class MainActivity : AppCompatActivity() {
                         }
                     }
 
-                    fun scanJson(element: JsonElement, path: String, source: String) {
+                    fun scanJson(element: JsonElement, path: String, source: String, depth: Int = 0, visited: IntArray = intArrayOf(0)) {
+                        if (depth > 128) throw IllegalStateException("JSON scan terlalu dalam (maksimal 128 tingkat).")
+                        visited[0]++
+                        if (visited[0] > 250_000) throw IllegalStateException("JSON scan memiliki terlalu banyak elemen (maksimal 250.000).")
                         when {
                             element.isJsonObject -> {
                                 val obj = element.asJsonObject
                                 val audio = obj.has("volume") && obj.has("pitch")
                                 obj.entrySet().forEach { entry ->
                                     if (!(audio && entry.key == "name")) {
-                                        scanJson(entry.value, if (path.isEmpty()) entry.key else "$path.${entry.key}", source)
+                                        scanJson(entry.value, if (path.isEmpty()) entry.key else "$path.${entry.key}", source, depth + 1, visited)
                                     }
                                 }
                             }
@@ -1541,7 +1544,7 @@ class MainActivity : AppCompatActivity() {
                                     if (code == 108 || code == 111 || code == 402 || (code == 408 && !bantuan)) {
                                         return@forEachIndexed
                                     }
-                                    scanJson(value, "$path[$index]", source)
+                                    scanJson(value, "$path[$index]", source, depth + 1, visited)
                                 }
                             }
                             element.isJsonPrimitive && element.asJsonPrimitive.isString -> {
@@ -1570,9 +1573,16 @@ class MainActivity : AppCompatActivity() {
                         }
                         val content = bacaFile(file) ?: continue
                         try {
-                            scanJson(JsonParser.parseString(content.removePrefix("\uFEFF")), "", name)
+                            val jsonContent = content.removePrefix("\uFEFF")
+                            if (!kedalamanJsonAman(jsonContent, 128)) {
+                                log("[SCAN] Lewati $name: struktur JSON tidak seimbang atau melebihi 128 tingkat.")
+                            } else {
+                                scanJson(JsonParser.parseString(jsonContent), "", name)
+                            }
+                        } catch (e: CancellationException) {
+                            throw e
                         } catch (e: Exception) {
-                            log("[SCAN] JSON tidak valid/tidak terbaca: $name")
+                            log("[SCAN] JSON tidak valid/tidak terbaca: $name (${e.message ?: e.javaClass.simpleName})")
                         }
                         processed++
                         setProgress(processed, totalTargets, "Scan JSON: $name")
