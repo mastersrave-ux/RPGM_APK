@@ -97,6 +97,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnPasang: Button
     private lateinit var btnStop: Button
     @Volatile private var isRunning = false
+                stopTranslationKeepAlive()
     @Volatile private var stopFlag = false
 
     // ===================== SAF =====================
@@ -1169,6 +1170,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
         isRunning = true
+        startTranslationKeepAlive()
         stopFlag = false
         startTranslationKeepAlive()
         scope.launch {
@@ -1195,6 +1197,7 @@ class MainActivity : AppCompatActivity() {
             } finally {
                 stopTranslationKeepAlive()
                 isRunning = false
+                stopTranslationKeepAlive()
                 statusText.text = if (stopFlag) "Dihentikan" else "Selesai"
                 if (stopFlag) showTaskPopup("Translate dihentikan", "Proses dihentikan. Jalankan kembali untuk melanjutkan dari checkpoint.")
             }
@@ -1457,6 +1460,7 @@ class MainActivity : AppCompatActivity() {
     private fun mulaiRapikan() {
         if (isRunning || projectUri == null) return
         isRunning = true
+        startTranslationKeepAlive()
         scope.launch {
             try {
                 withContext(Dispatchers.IO) {
@@ -1504,6 +1508,7 @@ class MainActivity : AppCompatActivity() {
                 }
             } finally {
                 isRunning = false
+                stopTranslationKeepAlive()
             }
         }
     }
@@ -1512,6 +1517,7 @@ class MainActivity : AppCompatActivity() {
     private fun mulaiPasangManual() {
         if (isRunning || projectUri == null) return
         isRunning = true
+        startTranslationKeepAlive()
         scope.launch {
             try {
                 withContext(Dispatchers.IO) {
@@ -1587,6 +1593,7 @@ class MainActivity : AppCompatActivity() {
                 }
             } finally {
                 isRunning = false
+                stopTranslationKeepAlive()
             }
         }
     }
@@ -1686,6 +1693,7 @@ class MainActivity : AppCompatActivity() {
         }
         stopFlag = false
         isRunning = true
+        startTranslationKeepAlive()
         scope.launch {
             try {
                 withContext(Dispatchers.IO) {
@@ -1870,6 +1878,7 @@ class MainActivity : AppCompatActivity() {
                 showTaskPopup("Scan mengalami error", e.message ?: e.javaClass.simpleName)
             } finally {
                 isRunning = false
+                stopTranslationKeepAlive()
             }
         }
     }
@@ -1881,6 +1890,7 @@ class MainActivity : AppCompatActivity() {
         }
         stopFlag = false
         isRunning = true
+        startTranslationKeepAlive()
         scope.launch {
             try {
                 withContext(Dispatchers.IO) {
@@ -1922,6 +1932,7 @@ class MainActivity : AppCompatActivity() {
                 log("[JS EXTRACT ERROR] ${e.message ?: e.javaClass.simpleName}")
             } finally {
                 isRunning = false
+                stopTranslationKeepAlive()
             }
         }
     }
@@ -1952,6 +1963,7 @@ class MainActivity : AppCompatActivity() {
 
         stopFlag = false
         isRunning = true
+        startTranslationKeepAlive()
         progressBar.progress = 0
         statusText.text = "Menyiapkan pencarian..."
         log("[CARI] Mulai mencari: $query")
@@ -2070,6 +2082,7 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(this@MainActivity, "Pencarian gagal: ${e.message}", Toast.LENGTH_LONG).show()
             } finally {
                 isRunning = false
+                stopTranslationKeepAlive()
             }
         }
     }
@@ -2447,6 +2460,7 @@ class MainActivity : AppCompatActivity() {
     private fun mulaiTerjemahTeksTersisa() {
         if (isRunning || projectUri == null) return
         isRunning = true
+        startTranslationKeepAlive()
         stopFlag = false
         scope.launch(Dispatchers.IO) {
             try {
@@ -2597,7 +2611,8 @@ class MainActivity : AppCompatActivity() {
                 log("=== TERJEMAHAN TEKS TERSISA SELESAI ===")
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { log("[TEKS SISA ERROR] ${e.message}") }
-            finally { isRunning = false }
+            finally { isRunning = false
+                stopTranslationKeepAlive() }
         }
     }
 
@@ -2648,6 +2663,7 @@ class MainActivity : AppCompatActivity() {
     private fun mulaiResetManual() {
         if (isRunning) return
         isRunning = true
+        startTranslationKeepAlive()
         scope.launch {
             try {
                 withContext(Dispatchers.IO) {
@@ -2675,6 +2691,7 @@ class MainActivity : AppCompatActivity() {
                 showTaskPopup("Reset manual gagal", e.message ?: e.javaClass.simpleName)
             } finally {
                 isRunning = false
+                stopTranslationKeepAlive()
             }
         }
     }
@@ -2682,6 +2699,7 @@ class MainActivity : AppCompatActivity() {
     private fun mulaiSamakanManual() {
         if (isRunning) return
         isRunning = true
+        startTranslationKeepAlive()
         scope.launch {
             try {
                 withContext(Dispatchers.IO) {
@@ -2718,6 +2736,7 @@ class MainActivity : AppCompatActivity() {
                 showTaskPopup("Samakan manual gagal", e.message ?: e.javaClass.simpleName)
             } finally {
                 isRunning = false
+                stopTranslationKeepAlive()
             }
         }
     }
@@ -2891,6 +2910,7 @@ class MainActivity : AppCompatActivity() {
         if (isRunning || projectUri == null) return
         stopFlag = false
         isRunning = true
+        startTranslationKeepAlive()
         scope.launch(Dispatchers.IO) {
             try {
                 val content = readTextFile("manual.txt")
@@ -2956,6 +2976,7 @@ class MainActivity : AppCompatActivity() {
                 showTaskPopup("Isi manual mengalami error", e.message ?: e.javaClass.simpleName)
             } finally {
                 isRunning = false
+                stopTranslationKeepAlive()
             }
         }
     }
@@ -2964,6 +2985,7 @@ class MainActivity : AppCompatActivity() {
         if (isRunning || projectUri == null) return
         stopFlag = false
         isRunning = true
+        startTranslationKeepAlive()
         scope.launch {
             try {
                 if (apiKeys.isEmpty()) withContext(Dispatchers.IO) { loadKeysAndKamus() }
@@ -2998,7 +3020,8 @@ class MainActivity : AppCompatActivity() {
                 else log("[JS] Terjemahan teks_plugin.txt selesai.")
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { log("[JS ERROR] ${e.message ?: e.javaClass.simpleName}") }
-            finally { isRunning = false }
+            finally { isRunning = false
+                stopTranslationKeepAlive() }
         }
     }
 
@@ -3006,6 +3029,7 @@ class MainActivity : AppCompatActivity() {
         if (isRunning || projectUri == null) return
         stopFlag = false
         isRunning = true
+        startTranslationKeepAlive()
         scope.launch {
             try {
                 withContext(Dispatchers.IO) {
@@ -3082,6 +3106,7 @@ class MainActivity : AppCompatActivity() {
                 log("[JS ERROR] ${e.message ?: e.javaClass.simpleName}")
             } finally {
                 isRunning = false
+                stopTranslationKeepAlive()
             }
         }
     }
@@ -3149,6 +3174,7 @@ class MainActivity : AppCompatActivity() {
             .setPositiveButton("Pasang") { _, _ ->
                 if (isRunning) return@setPositiveButton
                 isRunning = true
+        startTranslationKeepAlive()
                 scope.launch {
                     try {
                         withContext(Dispatchers.IO) {
@@ -3224,6 +3250,7 @@ class MainActivity : AppCompatActivity() {
                         log("[CSV ERROR] ${e.message ?: e.javaClass.simpleName}")
                     } finally {
                         isRunning = false
+                stopTranslationKeepAlive()
                     }
                 }
             }.show()
@@ -3235,6 +3262,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
         isRunning = true
+        startTranslationKeepAlive()
         scope.launch {
             try {
                 withContext(Dispatchers.IO) {
@@ -3293,6 +3321,7 @@ class MainActivity : AppCompatActivity() {
                 log("[CSV ERROR] ${e.message ?: e.javaClass.simpleName}")
             } finally {
                 isRunning = false
+                stopTranslationKeepAlive()
             }
         }
     }
@@ -3307,6 +3336,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
         isRunning = true
+        startTranslationKeepAlive()
         scope.launch {
             try {
                 withContext(Dispatchers.IO) {
@@ -3334,6 +3364,7 @@ class MainActivity : AppCompatActivity() {
                 log("[CSV ERROR] ${e.message ?: e.javaClass.simpleName}")
             } finally {
                 isRunning = false
+                stopTranslationKeepAlive()
             }
         }
     }
@@ -3342,6 +3373,7 @@ class MainActivity : AppCompatActivity() {
         if (isRunning || projectUri == null) return
         stopFlag = false
         isRunning = true
+        startTranslationKeepAlive()
         scope.launch {
             try {
                 withContext(Dispatchers.IO) {
@@ -3449,6 +3481,7 @@ class MainActivity : AppCompatActivity() {
                 showTaskPopup("Terjemahan CSV mengalami error", e.message ?: e.javaClass.simpleName)
             } finally {
                 isRunning = false
+                stopTranslationKeepAlive()
                 setProgress(0, 0, "Siap")
             }
         }
