@@ -1244,7 +1244,7 @@ class MainActivity : AppCompatActivity() {
                 var total = 0
                 files.forEachIndexed { i, file ->
                     setProgress(i + 1, files.size, file.name ?: "")
-                    val name = file.name ?: return@forEachIndexed
+                    val name = file.name ?: continue
                     if (file.length() > 32_000_000L) {
                         log("[RAPI] Lewati $name (lebih dari 32 MB)")
                         return@forEachIndexed
@@ -1515,9 +1515,9 @@ class MainActivity : AppCompatActivity() {
 
                     val totalTargets = dataFiles.size + scenarioFiles.size + pluginFiles.size
                     var processed = 0
-                    dataFiles.forEach { file ->
-                        if (stopFlag) return@forEach
-                        val name = file.name ?: return@forEach
+                    for (file in dataFiles) {
+                        if (stopFlag) break
+                        val name = file.name ?: continue
                         if (file.length() > 4_000_000L) {
                             log("[SCAN] Lewati $name (lebih dari 4 MB)")
                             return@forEach
@@ -1535,9 +1535,9 @@ class MainActivity : AppCompatActivity() {
                     if (scenarioFiles.isNotEmpty() && scenarioKey == null) {
                         log("[SCAN] TS_Decode tidak ditemukan; ${scenarioFiles.size} naskah .sl dilewati.")
                     }
-                    scenarioFiles.forEach { file ->
-                        if (stopFlag) return@forEach
-                        val name = file.name ?: return@forEach
+                    for (file in scenarioFiles) {
+                        if (stopFlag) break
+                        val name = file.name ?: continue
                         if (scenarioKey == null) return@forEach
                         if (file.length() > 4_000_000L) {
                             log("[SCAN] Lewati $name (lebih dari 4 MB)")
@@ -1555,9 +1555,9 @@ class MainActivity : AppCompatActivity() {
                     }
 
                     val literal = Regex("""(["'])(.*?)(?<!\\)\1""")
-                    pluginFiles.forEach { file ->
-                        if (stopFlag) return@forEach
-                        val name = file.name ?: return@forEach
+                    for (file in pluginFiles) {
+                        if (stopFlag) break
+                        val name = file.name ?: continue
                         if (file.length() > 4_000_000L) {
                             log("[SCAN] Lewati $name (lebih dari 4 MB)")
                             return@forEach
@@ -2077,10 +2077,10 @@ class MainActivity : AppCompatActivity() {
                 val data = gameFolder("data")
                 val jsonFiles = data?.listFiles()?.filter { it.isFile && it.name?.endsWith(".json", true) == true } ?: emptyList()
                 var missionCount = 0
-                jsonFiles.forEachIndexed { index, file ->
-                    if (stopFlag) return@forEachIndexed
-                    val raw = bacaFile(file) ?: return@forEachIndexed
-                    val json = try { JsonParser.parseString(raw) } catch (_: Exception) { return@forEachIndexed }
+                for ((index, file) in jsonFiles.withIndex()) {
+                    if (stopFlag) break
+                    val raw = bacaFile(file) ?: continue
+                    val json = try { JsonParser.parseString(raw) } catch (_: Exception) { continue }
                     val targets = mutableListOf<MissionTarget>()
                     collectMissionTargets(json, { _ -> }, targets)
                     val texts = targets.flatMap { target ->
@@ -2094,7 +2094,7 @@ class MainActivity : AppCompatActivity() {
                         // Periksa metadata sebelum readBytes agar file raksasa tidak lebih dulu memenuhi RAM.
                         if (file.length() > 32L * 1024L * 1024L) {
                             log("[MISI] Lewati $name: ukuran melebihi 32 MB.")
-                            return@forEachIndexed
+                            continue
                         }
                         val originalBytes = contentResolver.openInputStream(file.uri)?.use { it.readBytes() }
                             ?: throw IllegalStateException("Gagal membaca file misi untuk backup: $name")
