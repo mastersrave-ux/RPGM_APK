@@ -1240,8 +1240,10 @@ class MainActivity : AppCompatActivity() {
                 // Muat ulang agar perubahan api_keys.txt dan kamus.txt selalu terbaca.
                 withContext(Dispatchers.IO) { loadKeysAndKamus() }
                 if (apiKeys.isEmpty()) {
+                    gagal = true
                     Toast.makeText(this@MainActivity, "api_keys.txt kosong / tidak ditemukan", Toast.LENGTH_LONG).show()
                     statusText.text = "API key belum tersedia"
+                    showTaskPopup("Translate tidak dapat dimulai", "api_keys.txt kosong atau tidak ditemukan. Periksa file tersebut di folder utama proyek.")
                     return@launch
                 }
                 prosesTranslate()
