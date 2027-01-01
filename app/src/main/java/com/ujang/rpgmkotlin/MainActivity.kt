@@ -124,7 +124,7 @@ class MainActivity : AppCompatActivity() {
             if (intent?.action != TranslationKeepAliveService.ACTION_EVENT) return
             intent.getStringExtra(TranslationKeepAliveService.EXTRA_LOG)?.let { message ->
                 if (::logBox.isInitialized) {
-                    logBox.append("$message\\n")
+                    logBox.append("$message\n")
                     logBox.post { (logBox.parent as? ScrollView)?.fullScroll(android.view.View.FOCUS_DOWN) }
                 }
             }
