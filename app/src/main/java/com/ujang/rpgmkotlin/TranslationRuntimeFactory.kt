@@ -119,6 +119,75 @@ internal class TranslationRuntimeFactory(context: Context) {
         )
     }
 
+    fun createCsvWorker(
+        onLog: (String) -> Unit,
+        onProgress: (Int, Int, String) -> Unit,
+        onComplete: () -> Unit
+    ): CsvTranslationWorker {
+        val keys = storage.readTextFile("api_keys.txt").orEmpty().lines()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && !it.startsWith("#") && !it.startsWith("MASUKKAN_") }
+            .toMutableList()
+        if (keys.isEmpty()) throw IllegalStateException("api_keys.txt kosong atau tidak ditemukan. Periksa file di folder utama proyek.")
+        val dictionary = mutableMapOf<String, String>()
+        storage.readTextFile("kamus.txt")?.lines()?.forEach { line ->
+            if ("=" in line && !line.trimStart().startsWith("#")) {
+                val parts = line.split("=", limit = 2)
+                if (parts.size == 2) {
+                    val key = parts[0].trim()
+                    val value = parts[1].trim()
+                    if (key.isNotEmpty() && value.isNotEmpty()) dictionary[key] = value
+                }
+            }
+        }
+        val characterNames = mutableSetOf<String>()
+        val actors = storage.gameFolder("data")?.findFile("Actors.json")
+        if (actors != null) {
+            val actorJson = storage.readText(actors)
+            if (!actorJson.isNullOrBlank()) runCatching {
+                val parsed = JsonParser.parseString(actorJson)
+                if (parsed.isJsonArray) parsed.asJsonArray.forEach { element ->
+                    if (element.isJsonObject) {
+                        element.asJsonObject.get("name")?.asString?.trim()
+                            ?.takeIf { it.isNotEmpty() }?.let(characterNames::add)
+                    }
+                }
+            }.onFailure { onLog("[KONFIGURASI] Gagal membaca Actors.json: \${it.message}") }
+        }
+        onLog("[KONFIGURASI] \${keys.size} API key dimuat (nilai key tidak dicatat).")
+        onLog("[KONFIGURASI] \${dictionary.size} entri kamus dan \${characterNames.size} nama karakter dimuat.")
+        val contextHistory = mutableListOf<String>()
+        val client = OkHttpClient.Builder()
+            .connectTimeout(60, TimeUnit.SECONDS)
+            .readTimeout(120, TimeUnit.SECONDS)
+            .writeTimeout(60, TimeUnit.SECONDS)
+            .build()
+        val engine = TranslationEngine(
+            MODELS = models,
+            DELAY_MS = 3000L,
+            GAYA = style,
+            apiKeys = keys,
+            kamus = dictionary,
+            namaKarakter = characterNames,
+            konteks = contextHistory,
+            client = client,
+            gson = gson,
+            amankanKode = ::protectCodes,
+            pulihkanKode = ::restoreCodes,
+            kodeLengkap = ::hasAllCodes,
+            rapikanHasil = ::cleanTranslation,
+            log = onLog
+        )
+        return CsvTranslationWorker(
+            storage = storage,
+            engine = engine,
+            stopRequested = { runtimeState.stopRequested },
+            onLog = onLog,
+            onProgress = onProgress,
+            onComplete = onComplete
+        )
+    }
+
     private fun protectCodes(text: String): Pair<String, List<String>> {
         val codes = mutableListOf<String>()
         val protected = codePattern.replace(text) { match ->
