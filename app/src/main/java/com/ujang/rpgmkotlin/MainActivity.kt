@@ -2842,120 +2842,30 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun mulaiTranslateCsv() {
-        if (isRunning || projectUri == null) return
+        if (isRunning) {
+            Toast.makeText(this, "Sedang ada proses penerjemahan", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (projectUri == null) {
+            Toast.makeText(this, "Pilih Folder Proyek dulu", Toast.LENGTH_SHORT).show()
+            return
+        }
         stopFlag = false
         isRunning = true
-        startTranslationKeepAlive()
-        scope.launch {
-            try {
-                withContext(Dispatchers.IO) {
-                    if (apiKeys.isEmpty()) loadKeysAndKamus()
+        runtimeState.updateProgress(0, 0, "Menyiapkan penerjemahan CSV...")
+        statusText.text = "Menyiapkan penerjemahan CSV..."
+        try {
+            ContextCompat.startForegroundService(
+                this,
+                Intent(this, TranslationKeepAliveService::class.java).apply {
+                    action = TranslationKeepAliveService.ACTION_START_CSV
                 }
-                if (apiKeys.isEmpty()) {
-                    log("[CSV] api_keys.txt belum ada atau kosong")
-                    showTaskPopup("Terjemahan CSV tidak dimulai", "api_keys.txt belum ada atau kosong.")
-                    return@launch
-                }
-
-                val loaded = withContext(Dispatchers.IO) {
-                    val root = getProjectRoot() ?: throw IllegalStateException("Folder proyek tidak tersedia.")
-                    val file = root.findFile("game_messages.csv")
-                        ?: throw IllegalStateException("game_messages.csv tidak ditemukan di folder utama.")
-                    val csvText = bacaFile(file) ?: throw IllegalStateException("game_messages.csv tidak dapat dibaca.")
-                    if (csvText.length > 32 * 1024 * 1024) {
-                        throw IllegalStateException("game_messages.csv terlalu besar (maksimal 32 MB) untuk diproses aman di ponsel.")
-                    }
-                    val rows = parseCsv(csvText.removePrefix("\uFEFF")).map { it.toMutableList() }.toMutableList()
-                    if (rows.isEmpty()) throw IllegalStateException("File CSV kosong.")
-                    val col = rows[0].indexOfFirst {
-                        it.trim().removePrefix("\uFEFF").equals("en", ignoreCase = true)
-                    }
-                    if (col < 0) throw IllegalStateException("Kolom 'en' tidak ditemukan. Periksa header CSV.")
-                    val allTexts = rows.drop(1)
-                        .mapNotNull { it.getOrNull(col) }
-                        .filter { it.isNotBlank() && POLA_KODE_RPGM.replace(it, "").isNotBlank() }
-                        .distinct()
-                    Triple(root, rows, Pair(col, allTexts))
-                }
-                val root = loaded.first
-                val rows = loaded.second
-                val col = loaded.third.first
-                val allTexts = loaded.third.second
-
-                val cache = withContext(Dispatchers.IO) {
-                    val result = mutableMapOf<String, String>()
-                    readTextFile("cache_csv_android.json")?.let { saved ->
-                        try {
-                            JsonParser.parseString(saved).asJsonObject.entrySet().forEach { entry ->
-                                if (entry.value.isJsonPrimitive && entry.value.asJsonPrimitive.isString) {
-                                    result[entry.key] = entry.value.asString
-                                }
-                            }
-                        } catch (e: Exception) {
-                            log("[CSV] Cache tidak dapat dibaca; mulai cache baru: ${e.message}")
-                        }
-                    }
-                    result
-                }
-
-                val texts = allTexts.filter { it !in cache }
-                log("[CSV] Teks baru/perlu dicoba ulang: ${texts.size} | cache: ${cache.size}")
-                var completedBatches = 0
-                val batches = texts.chunked(25)
-                for ((index, batch) in batches.withIndex()) {
-                    if (stopFlag) break
-                    val translated = translateBatch(batch.map { it to 62 })
-                    batch.zip(translated).forEach { (original, result) ->
-                        if (result.isNotBlank() && result != original) cache[original] = result
-                    }
-                    val cacheSaved = withContext(Dispatchers.IO) {
-                        tulisTeksRoot("cache_csv_android.json", gson.toJson(cache))
-                    }
-                    if (!cacheSaved) {
-                        throw IllegalStateException("Cache CSV gagal disimpan/diverifikasi. Proses dihentikan agar terjemahan batch ini tidak dianggap aman untuk dilanjutkan.")
-                    }
-                    completedBatches = index + 1
-                    setProgress(min(completedBatches * 25, texts.size), texts.size, "CSV")
-                }
-
-                val stopped = stopFlag
-                rows.drop(1).forEach { row ->
-                    if (row.size > col) cache[row[col]]?.let { row[col] = it }
-                }
-                withContext(Dispatchers.IO) {
-                    val folder = root.findFile("hasil_csv") ?: root.createDirectory("hasil_csv")
-                        ?: throw IllegalStateException("Gagal membuat folder hasil_csv.")
-                    val out = folder.findFile("game_messages.csv")
-                        ?: folder.createFile("text/csv", "game_messages.csv")
-                        ?: throw IllegalStateException("Gagal membuat hasil_csv/game_messages.csv.")
-                    val bytes = encodeCsv(rows).toByteArray(Charsets.UTF_8)
-                    contentResolver.openOutputStream(out.uri, "wt")?.use { stream ->
-                        stream.write(bytes)
-                        stream.flush()
-                    } ?: throw IllegalStateException("Tidak dapat menyimpan hasil CSV.")
-                    val saved = bacaByteTerbatas(out, 32 * 1024 * 1024)
-                    if (saved == null || !saved.contentEquals(bytes)) {
-                        throw IllegalStateException("Verifikasi hasil CSV gagal.")
-                    }
-                }
-                if (stopped) {
-                    log("[CSV] Dihentikan. Hasil parsial disimpan dan diverifikasi di hasil_csv/game_messages.csv")
-                    statusText.text = "CSV dihentikan • hasil parsial disimpan"
-                    showTaskPopup("Terjemahan CSV dihentikan", "Hasil parsial sudah disimpan dan diverifikasi di hasil_csv/game_messages.csv.")
-                } else {
-                    log("[CSV] Selesai. Hasil disimpan dan diverifikasi di hasil_csv/game_messages.csv")
-                    statusText.text = "Terjemahan CSV selesai"
-                    showTaskPopup("Terjemahan CSV selesai", "File hasil_csv/game_messages.csv berhasil disimpan dan diverifikasi.")
-                }
-            } catch (e: Exception) {
-                log("[CSV ERROR] ${e.message ?: e.javaClass.simpleName}")
-                statusText.text = "Terjemahan CSV gagal"
-                showTaskPopup("Terjemahan CSV mengalami error", e.message ?: e.javaClass.simpleName)
-            } finally {
-                isRunning = false
-                stopTranslationKeepAlive()
-                setProgress(0, 0, "Siap")
-            }
+            )
+            log("[SERVICE] Permintaan penerjemahan CSV dikirim ke foreground service.")
+        } catch (e: Exception) {
+            isRunning = false
+            log("[CSV ERROR] Gagal memulai layanan penerjemahan: \${e.message}")
+            showTaskPopup("Translate CSV tidak dapat dimulai", e.message ?: "Layanan latar tidak dapat dijalankan.")
         }
     }
 
