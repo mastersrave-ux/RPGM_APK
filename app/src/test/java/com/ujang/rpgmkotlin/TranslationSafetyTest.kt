@@ -11,7 +11,7 @@ class TranslationSafetyTest {
         val rows = listOf(
             listOf("id", "en"),
             listOf("1", "Hello, \"world\""),
-            listOf("2", "First line\\nSecond line"),
+            listOf("2", "First line\nSecond line"),
             listOf("3", "plain")
         )
         assertEquals(rows, CsvCodec.parse(CsvCodec.encode(rows)))
@@ -20,13 +20,13 @@ class TranslationSafetyTest {
     @Test fun csvAcceptsCrLfAndEscapedQuotes() {
         assertEquals(
             listOf(listOf("id", "en"), listOf("1", "He said \"yes\"")),
-            CsvCodec.parse("id,en\\r\\n1,\"He said \"\"yes\"\"\"\\r\\n")
+            CsvCodec.parse("id,en\r\n1,\"He said \"\"yes\"\"\"\r\n")
         )
     }
 
     @Test fun csvRejectsUnclosedQuotedField() {
         assertThrows(IllegalArgumentException::class.java) {
-            CsvCodec.parse("id,en\\r\\n1,\"unfinished")
+            CsvCodec.parse("id,en\r\n1,\"unfinished")
         }
     }
 
