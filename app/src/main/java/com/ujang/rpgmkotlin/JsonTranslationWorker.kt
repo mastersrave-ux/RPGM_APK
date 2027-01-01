@@ -141,16 +141,11 @@ internal class JsonTranslationWorker(
                 contextHistory.addAll(translated.filter { it.isNotBlank() })
                 while (contextHistory.size > contextLimit) contextHistory.removeAt(0)
 
-                // Pembungkusan dialog code 401 dapat menambahkan perintah baru.
-                // Hitung ulang target setelah mutasi agar indeks checkpoint ikut
-                // bergeser melewati baris baru yang sudah diterjemahkan.
-                val previousTargetCount = targets.size
+                // Segarkan target setelah mutasi JSON agar closure untuk batch
+                // berikutnya mengacu pada struktur terbaru. Baris tambahan code 401
+                // tetap menjadi satu kelompok target, jadi indeks tetap memakai end.
                 targets = collector.collect(name, data, faceWidth, plainWidth, ::wrapText)
-                val addedTargets = (targets.size - previousTargetCount).coerceAtLeast(0)
-                index = end + addedTargets
-                if (addedTargets > 0) {
-                    onLog("[CHECKPOINT] $name: posisi disesuaikan +$addedTargets karena baris dialog baru.")
-                }
+                index = end
 
                 writeJson(checkpointFolder, name, data)
                 val savedCheckpoint = checkpointFolder.findFile(name)
