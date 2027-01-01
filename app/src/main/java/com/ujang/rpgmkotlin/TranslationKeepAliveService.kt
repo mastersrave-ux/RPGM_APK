@@ -194,7 +194,7 @@ class TranslationKeepAliveService : Service() {
     }
 
     private fun appendDiagnostic(message: String) {
-        val line = "${System.currentTimeMillis()} | $message\\n"
+        val line = "${System.currentTimeMillis()} | $message\n"
         runCatching {
             synchronized(TranslationKeepAliveService::class.java) {
                 val file = java.io.File(filesDir, "RPGM_diagnostic_log.txt")
