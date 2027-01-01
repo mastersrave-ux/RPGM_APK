@@ -37,24 +37,17 @@ internal class JsonTranslationWorker(
     private val checkpointPrefs = appContext.getSharedPreferences("translation_checkpoint", Context.MODE_PRIVATE)
 
     suspend fun run() = withContext(Dispatchers.IO) {
-        val dataFolder = storage.gameFolder("data") ?: run {
-            onLog("[!] Folder data/ atau www/data/ tidak ditemukan")
-            return@withContext
-        }
-        val outputFolder = storage.findOrCreateFolder("hasil") ?: run {
-            onLog("[!] Folder hasil tidak dapat dibuat")
-            return@withContext
-        }
-        val checkpointFolder = storage.findOrCreateFolder("temp_checkpoint") ?: run {
-            onLog("[!] Folder temp_checkpoint tidak bisa dibuat")
-            return@withContext
-        }
+        val dataFolder = storage.gameFolder("data")
+            ?: throw IllegalStateException("Folder data/ atau www/data/ tidak ditemukan.")
+        val outputFolder = storage.findOrCreateFolder("hasil")
+            ?: throw IllegalStateException("Folder hasil tidak dapat dibuat.")
+        val checkpointFolder = storage.findOrCreateFolder("temp_checkpoint")
+            ?: throw IllegalStateException("Folder temp_checkpoint tidak bisa dibuat.")
         val files = dataFolder.listFiles()
             ?.filter { it.isFile && it.name?.endsWith(".json", true) == true }
             ?.sortedBy { it.name } ?: emptyList()
         if (files.isEmpty()) {
-            onLog("[!] Tidak ada file JSON di folder data/")
-            return@withContext
+            throw IllegalStateException("Tidak ada file JSON di folder data/.")
         }
 
         onLog("=== Mulai Translate | ${files.size} file | Model ${modelName()} ===")
