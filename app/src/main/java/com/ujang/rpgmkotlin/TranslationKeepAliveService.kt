@@ -73,6 +73,16 @@ class TranslationKeepAliveService : Service() {
     }
 
     private fun updateNotification(text: String, current: Int? = null, total: Int? = null) {
+        // Aksi berhenti harus tetap tersedia setelah notifikasi progres diperbarui.
+        val stopIntent = Intent(this, TranslationKeepAliveService::class.java).apply {
+            action = ACTION_STOP
+        }
+        val stopPendingIntent = PendingIntent.getService(
+            this,
+            REQUEST_STOP,
+            stopIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setContentTitle("RPGM Translate sedang berjalan")
@@ -80,6 +90,7 @@ class TranslationKeepAliveService : Service() {
             .setOngoing(true)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .setPriority(NotificationCompat.PRIORITY_LOW)
+            .addAction(android.R.drawable.ic_media_pause, "Berhenti", stopPendingIntent)
         if (current != null && total != null && total > 0) {
             builder.setProgress(total, current.coerceAtMost(total), false)
         } else {
