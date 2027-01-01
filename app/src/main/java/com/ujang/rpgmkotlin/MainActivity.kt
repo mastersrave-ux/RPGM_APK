@@ -482,6 +482,16 @@ class MainActivity : AppCompatActivity() {
         )
         translationReceiverRegistered = true
 
+        // Pulihkan snapshot progres jika layar dibuka kembali saat Service masih bekerja.
+        if (runtimeState.isRunning) {
+            val current = runtimeState.progressCurrent
+            val total = runtimeState.progressTotal
+            val label = runtimeState.progressLabel
+            progressBar.progress = if (total > 0) (current * 100 / total).coerceIn(0, 100) else 0
+            statusText.text = label.ifBlank { "Penerjemahan masih berjalan..." }
+            log("[SERVICE] Proses latar masih aktif. Progres terakhir: $label")
+        }
+
         log("=== RPG Maker MV/MZ All-in-One Suite v2.9 Android ===")
         val savedTreeUri = getSharedPreferences("project_folder", MODE_PRIVATE)
             .getString("tree_uri", null)
