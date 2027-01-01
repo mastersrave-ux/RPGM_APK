@@ -12,7 +12,7 @@ internal class RpgmTargetCollector {
     data class Target(val teks: String, val lebar: Int?, val apply: (String) -> Unit, val isHelp: Boolean = false)
 
     private val polaDialogScript = Regex(
-        """^(\\s*${'$'}gameVariables\\.setValue\\(\\s*21\\s*,\\s*(["'])(?!(?:[A-Za-z]{3,10}[\\^>] ?\\.)?/)(?:[A-Z][a-z]*[A-Z][A-Za-z]*[\\^>] ?\\.)?)((?:\\\\.|(?!\\2)[^\\\\])+)(\\2\\s*\\)\\s*;?\\s*)${'$'}"""
+        """^(\\s*${'$'}gameVariables\\.setValue\\(\\s*21\\s*,\\s*(["'])(?!(?:[A-Za-z]{3,10}[\\^>]?\\.)?/)(?:[A-Z][a-z]*[A-Z][A-Za-z]*[\\^>]?\\.)?)((?:\\\\.|(?!\\2)[^\\\\])+)(\\2\\s*\\)\\s*;?\\s*)${'$'}"""
     )
 
     private val polaKodeRpgm = Regex(
