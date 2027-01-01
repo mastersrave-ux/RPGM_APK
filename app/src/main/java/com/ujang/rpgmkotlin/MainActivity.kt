@@ -226,7 +226,15 @@ class MainActivity : AppCompatActivity() {
                 it.service.className == TranslationKeepAliveService::class.java.name
             }
         }.getOrDefault(false)
-        if (!serviceActive) runtimeState.isRunning = false
+        if (!serviceActive && runtimeState.isRunning) {
+            val wasStopRequested = runtimeState.stopRequested
+            runtimeState.isRunning = false
+            runtimeState.recordTerminal(
+                if (wasStopRequested) "stopped" else "interrupted",
+                runtimeState.lastTask,
+                if (wasStopRequested) "" else "Layanan terjemahan terhenti sebelum menyelesaikan tugas. Lanjutkan dari checkpoint/cache."
+            )
+        }
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
