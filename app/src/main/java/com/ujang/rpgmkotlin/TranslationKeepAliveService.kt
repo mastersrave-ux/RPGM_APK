@@ -55,20 +55,37 @@ class TranslationKeepAliveService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) {
-            // Tunggu batch aktif selesai agar checkpoint tetap tersimpan.
-            TranslationRuntimeState(applicationContext).stopRequested = true
-            val notification = NotificationCompat.Builder(this, CHANNEL_ID)
-                .setSmallIcon(android.R.drawable.stat_sys_download)
-                .setContentTitle("RPGM Translate")
-                .setContentText("Permintaan berhenti diterima. Menunggu batch aktif selesai...")
-                .setOngoing(true)
-                .setCategory(NotificationCompat.CATEGORY_PROGRESS)
-                .setPriority(NotificationCompat.PRIORITY_LOW)
-                .build()
-            getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification)
+        when (intent?.action) {
+            ACTION_STOP -> {
+                // Tunggu batch aktif selesai agar checkpoint tetap tersimpan.
+                TranslationRuntimeState(applicationContext).stopRequested = true
+                updateNotification("Permintaan berhenti diterima. Menunggu batch aktif selesai...")
+            }
+            ACTION_UPDATE_PROGRESS -> {
+                val current = intent.getIntExtra(EXTRA_CURRENT, 0).coerceAtLeast(0)
+                val total = intent.getIntExtra(EXTRA_TOTAL, 0).coerceAtLeast(0)
+                val label = intent.getStringExtra(EXTRA_LABEL).orEmpty().take(120)
+                val detail = if (total > 0) "$label • $current/$total" else label.ifBlank { "Terjemahan sedang berjalan..." }
+                updateNotification(detail, current, total)
+            }
         }
         return START_NOT_STICKY
+    }
+
+    private fun updateNotification(text: String, current: Int? = null, total: Int? = null) {
+        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.stat_sys_download)
+            .setContentTitle("RPGM Translate sedang berjalan")
+            .setContentText(text)
+            .setOngoing(true)
+            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+        if (current != null && total != null && total > 0) {
+            builder.setProgress(total, current.coerceAtMost(total), false)
+        } else {
+            builder.setProgress(0, 0, true)
+        }
+        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, builder.build())
     }
 
     override fun onDestroy() {
@@ -84,5 +101,9 @@ class TranslationKeepAliveService : Service() {
         private const val NOTIFICATION_ID = 2901
         private const val REQUEST_STOP = 2902
         private const val ACTION_STOP = "com.ujang.rpgmkotlin.action.STOP_TRANSLATION"
+        const val ACTION_UPDATE_PROGRESS = "com.ujang.rpgmkotlin.action.UPDATE_PROGRESS"
+        const val EXTRA_CURRENT = "progress_current"
+        const val EXTRA_TOTAL = "progress_total"
+        const val EXTRA_LABEL = "progress_label"
     }
 }
