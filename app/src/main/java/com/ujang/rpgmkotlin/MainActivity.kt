@@ -144,9 +144,21 @@ class MainActivity : AppCompatActivity() {
             }
             if (intent.getBooleanExtra(TranslationKeepAliveService.EXTRA_FINISHED, false)) {
                 isRunning = false
-                val stopped = intent.getBooleanExtra(TranslationKeepAliveService.EXTRA_STOPPED, false)
-                if (::statusText.isInitialized) statusText.text = if (stopped) "Dihentikan" else "Selesai"
-                if (stopped) showTaskPopup("Translate dihentikan", "Proses dihentikan. Jalankan kembali untuk melanjutkan dari checkpoint.")
+                when (runtimeState.lastStatus) {
+                    "stopped" -> {
+                        if (::statusText.isInitialized) statusText.text = "Dihentikan • ${runtimeState.lastTask}"
+                        showTaskPopup("Translate dihentikan", "Proses dihentikan. Jalankan kembali untuk melanjutkan dari checkpoint/cache.")
+                    }
+                    "error" -> {
+                        if (::statusText.isInitialized) statusText.text = "Gagal • ${runtimeState.lastTask}"
+                    }
+                    "interrupted" -> {
+                        if (::statusText.isInitialized) statusText.text = "Terputus • ${runtimeState.lastTask}"
+                    }
+                    else -> {
+                        if (::statusText.isInitialized) statusText.text = "Selesai • ${runtimeState.lastTask}"
+                    }
+                }
             }
         }
     }
