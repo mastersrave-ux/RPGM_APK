@@ -1,8 +1,6 @@
 package com.ujang.rpgmkotlin
 
-/**
- * Pure parsers/validators used by translation workers and JVM unit tests.
- */
+/** Pure parsers/validators used by translation workers and JVM unit tests. */
 internal object CsvCodec {
     fun parse(text: String): List<List<String>> {
         val rows = mutableListOf<List<String>>()
@@ -23,8 +21,8 @@ internal object CsvCodec {
                     row.add(field.toString())
                     field.setLength(0)
                 }
-                (ch == '\\n' || ch == '\\r') && !quoted -> {
-                    if (ch == '\\r' && i + 1 < text.length && text[i + 1] == '\\n') i++
+                (ch == '\n' || ch == '\r') && !quoted -> {
+                    if (ch == '\r' && i + 1 < text.length && text[i + 1] == '\n') i++
                     row.add(field.toString())
                     field.setLength(0)
                     rows.add(row)
@@ -42,13 +40,13 @@ internal object CsvCodec {
         return rows
     }
 
-    fun encode(rows: List<List<String>>): String = rows.joinToString("\\r\\n") { row ->
+    fun encode(rows: List<List<String>>): String = rows.joinToString("\r\n") { row ->
         row.joinToString(",") { value ->
-            if (value.contains(',') || value.contains('"') || value.contains('\\n') || value.contains('\\r')) {
-                "\\\"" + value.replace("\\"", "\\"\\\"") + "\\""
+            if (value.contains(',') || value.contains('"') || value.contains('\n') || value.contains('\r')) {
+                "\"" + value.replace("\"", "\"\"") + "\""
             } else value
         }
-    } + "\\r\\n"
+    } + "\r\n"
 }
 
 internal object JsonDepthValidator {
@@ -61,7 +59,7 @@ internal object JsonDepthValidator {
             if (inString) {
                 if (escaped) escaped = false
                 else when (ch) {
-                    '\\\\' -> escaped = true
+                    '\\' -> escaped = true
                     '"' -> inString = false
                 }
                 continue
