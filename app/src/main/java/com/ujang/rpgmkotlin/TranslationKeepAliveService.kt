@@ -202,8 +202,14 @@ class TranslationKeepAliveService : Service() {
                 updateNotification("Terjemahan CSV gagal: $detail")
             } finally {
                 runtimeState.isRunning = false
-                val stopped = runtimeState.stopRequested || outcome == "stopped"
-                val finalStatus = if (stopped) "stopped" else outcome
+                // Jangan biarkan permintaan berhenti menutupi kegagalan CSV.
+                val stopped = outcome == "stopped" || (outcome == "completed" && runtimeState.stopRequested)
+                val finalStatus = when {
+                    outcome == "error" -> "error"
+                    outcome == "interrupted" -> "interrupted"
+                    stopped -> "stopped"
+                    else -> "completed"
+                }
                 runtimeState.recordTerminal(finalStatus, activeTaskLabel, errorDetail)
                 publishEvent(EXTRA_FINISHED to true, EXTRA_STOPPED to stopped, EXTRA_ERROR to errorDetail)
                 when (finalStatus) {
