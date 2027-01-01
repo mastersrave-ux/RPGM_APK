@@ -6,20 +6,14 @@ import com.google.gson.JsonObject
 
 /**
  * Parser target RPG Maker yang tidak bergantung pada Activity.
- * Logika pengenalan target dipertahankan; fungsi pembungkus baris diinjeksi dari pemanggil.
+ * Logika ekstraksi dipertahankan; pembungkus baris diinjeksi dari pemanggil.
  */
 internal class RpgmTargetCollector {
     data class Target(val teks: String, val lebar: Int?, val apply: (String) -> Unit)
 
-    private val POLA_KODE_RPGM = Regex(
+    private val polaKodeRpgm = Regex(
         """(\\ [Tt]\[[^\]]*\]|\\[a-zA-Z]+\[\d+\]|\\[a-zA-Z]+|\\\W|<[^>]+>|%+\d+|\{\d+\})""".replace(" ", "")
     )
-
-data class Target(
-    val teks: String,
-    val lebar: Int?,
-    val apply: (String) -> Unit
-)
 
 private fun kumpulkanTargetEventList(list: JsonArray, targets: MutableList<Target>, lebarWajah: Int, lebarPolos: Int, bungkusBarisPintar: (String, Int) -> String) {
     var i = 0
@@ -233,7 +227,7 @@ fun collect(filename: String, data: JsonElement, lebarWajah: Int, lebarPolos: In
 
     // Filter hanya yang punya teks nyata (bukan hanya kode)
     return targets.filter {
-        POLA_KODE_RPGM.replace(it.teks, "").isNotBlank()
+        polaKodeRpgm.replace(it.teks, "").isNotBlank()
     }
 }
 
