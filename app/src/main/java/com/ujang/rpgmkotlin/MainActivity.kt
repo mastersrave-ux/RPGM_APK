@@ -173,6 +173,10 @@ class MainActivity : AppCompatActivity() {
     // ===================== ON CREATE =====================
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Pemulihan aman: versi saat ini belum memiliki worker service yang dapat
+        // melanjutkan job setelah proses Android mati. Jangan biarkan flag persisten
+        // "running" mengunci tombol mulai setelah aplikasi dibuka ulang.
+        runtimeState.isRunning = false
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
