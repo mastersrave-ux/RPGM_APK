@@ -205,10 +205,16 @@ class MainActivity : AppCompatActivity() {
     // ===================== ON CREATE =====================
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Pemulihan aman: versi saat ini belum memiliki worker service yang dapat
-        // melanjutkan job setelah proses Android mati. Jangan biarkan flag persisten
-        // "running" mengunci tombol mulai setelah aplikasi dibuka ulang.
-        runtimeState.isRunning = false
+        // Jangan menghapus status saat Activity dibuat ulang jika foreground service
+        // masih aktif. Jika proses/service sudah tidak ada, checkpoint tetap menjadi
+        // sumber pemulihan dan flag lama dibersihkan agar tombol mulai dapat digunakan.
+        val serviceActive = runCatching {
+            val manager = getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager
+            manager.getRunningServices(Int.MAX_VALUE).any {
+                it.service.className == TranslationKeepAliveService::class.java.name
+            }
+        }.getOrDefault(false)
+        if (!serviceActive) runtimeState.isRunning = false
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
