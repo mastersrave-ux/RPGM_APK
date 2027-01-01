@@ -72,7 +72,7 @@ class TranslationKeepAliveService : Service() {
                 // Tunggu batch aktif selesai agar checkpoint tetap tersimpan.
                 TranslationRuntimeState(applicationContext).stopRequested = true
                 updateNotification("Permintaan berhenti diterima. Menunggu batch aktif selesai...")
-                publishEvent().putExtra(EXTRA_LOG, "[SERVICE] Permintaan berhenti diterima.")
+                publishEvent(EXTRA_LOG to "[SERVICE] Permintaan berhenti diterima.")
             }
             ACTION_UPDATE_PROGRESS -> {
                 val current = intent.getIntExtra(EXTRA_CURRENT, 0).coerceAtLeast(0)
@@ -81,10 +81,7 @@ class TranslationKeepAliveService : Service() {
                 val detail = if (total > 0) "$label • $current/$total" else label.ifBlank { "Terjemahan sedang berjalan..." }
                 runtimeState.updateProgress(current, total, label)
                 updateNotification(detail, current, total)
-                publishEvent()
-                    .putExtra(EXTRA_CURRENT, current)
-                    .putExtra(EXTRA_TOTAL, total)
-                    .putExtra(EXTRA_LABEL, label)
+                publishEvent(EXTRA_CURRENT to current, EXTRA_TOTAL to total, EXTRA_LABEL to label)
             }
         }
         return START_NOT_STICKY
@@ -97,24 +94,21 @@ class TranslationKeepAliveService : Service() {
         }
         runtimeState.stopRequested = false
         runtimeState.isRunning = true
-        publishEvent().putExtra(EXTRA_LOG, "[SERVICE] Worker JSON diambil alih oleh foreground service.")
+        publishEvent(EXTRA_LOG to "[SERVICE] Worker JSON diambil alih oleh foreground service.")
         translationJob = serviceScope.launch {
             try {
                 val worker = TranslationRuntimeFactory(applicationContext).createJsonWorker(
                     onLog = { message ->
                         appendDiagnostic(message)
-                        publishEvent().putExtra(EXTRA_LOG, message)
+                        publishEvent(EXTRA_LOG to message)
                     },
                     onProgress = { current, total, label ->
                         runtimeState.updateProgress(current, total, label)
                         updateNotification(label, current, total)
-                        publishEvent()
-                            .putExtra(EXTRA_CURRENT, current)
-                            .putExtra(EXTRA_TOTAL, total)
-                            .putExtra(EXTRA_LABEL, label)
+                        publishEvent(EXTRA_CURRENT to current, EXTRA_TOTAL to total, EXTRA_LABEL to label)
                     },
                     onComplete = {
-                        publishEvent().putExtra(EXTRA_COMPLETE, true)
+                        publishEvent(EXTRA_COMPLETE to true)
                     }
                 )
                 worker.run()
@@ -125,16 +119,12 @@ class TranslationKeepAliveService : Service() {
                 appendDiagnostic("[ERROR] $detail")
                 appendDiagnostic("[ERROR] Tipe exception: ${e.javaClass.name}")
                 appendDiagnostic("[ERROR] Stack trace: ${e.stackTraceToString()}")
-                publishEvent()
-                    .putExtra(EXTRA_LOG, "[ERROR] $detail")
-                    .putExtra(EXTRA_ERROR, detail)
+                publishEvent(EXTRA_LOG to "[ERROR] $detail", EXTRA_ERROR to detail)
                 updateNotification("Terjemahan gagal: $detail")
             } finally {
                 runtimeState.isRunning = false
                 val stopped = runtimeState.stopRequested
-                publishEvent()
-                    .putExtra(EXTRA_FINISHED, true)
-                    .putExtra(EXTRA_STOPPED, stopped)
+                publishEvent(EXTRA_FINISHED to true, EXTRA_STOPPED to stopped)
                 if (stopped) updateNotification("Dihentikan. Checkpoint tersimpan.")
                 else updateNotification("Proses JSON selesai.")
                 stopForeground(STOP_FOREGROUND_REMOVE)
@@ -143,10 +133,16 @@ class TranslationKeepAliveService : Service() {
         }
     }
 
-    private fun publishEvent(): Intent {
+    private fun publishEvent(vararg extras: Pair<String, Any?>) {
         val intent = Intent(ACTION_EVENT).setPackage(packageName)
+        extras.forEach { (key, value) ->
+            when (value) {
+                is String -> intent.putExtra(key, value)
+                is Int -> intent.putExtra(key, value)
+                is Boolean -> intent.putExtra(key, value)
+            }
+        }
         sendBroadcast(intent)
-        return intent
     }
 
     private fun appendDiagnostic(message: String) {
