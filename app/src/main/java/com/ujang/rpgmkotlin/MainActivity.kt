@@ -2054,14 +2054,14 @@ class MainActivity : AppCompatActivity() {
 
     private fun tampilkanHasilCari(hasil: List<HasilCariTeks>) {
         if (hasil.isEmpty()) return
-        val labels = hasil.map { "\${it.path} • baris \${it.baris}\n\${it.cuplikan}" }.toTypedArray()
+        val labels = hasil.map { "${it.path} • baris ${it.baris}\n${it.cuplikan}" }.toTypedArray()
         AlertDialog.Builder(this)
-            .setTitle("Hasil pencarian (\${hasil.size})")
+            .setTitle("Hasil pencarian (${hasil.size})")
             .setItems(labels) { _, which ->
                 val item = hasil[which]
                 AlertDialog.Builder(this)
                     .setTitle("Lokasi teks ditemukan")
-                    .setMessage("File: \${item.path}\nBaris: \${item.baris}\n\n\${item.cuplikan}")
+                    .setMessage("File: ${item.path}\nBaris: ${item.baris}\n\n${item.cuplikan}")
                     .setNegativeButton("Tutup", null)
                     .setPositiveButton("Buka file") { _, _ ->
                         try {
@@ -2078,7 +2078,7 @@ class MainActivity : AppCompatActivity() {
                             }
                             startActivity(Intent.createChooser(intent, "Buka file dengan"))
                         } catch (e: Exception) {
-                            Toast.makeText(this, "Tidak ada aplikasi yang dapat membuka file ini: \${e.message}", Toast.LENGTH_LONG).show()
+                            Toast.makeText(this, "Tidak ada aplikasi yang dapat membuka file ini: ${e.message}", Toast.LENGTH_LONG).show()
                         }
                     }
                     .show()
@@ -2193,7 +2193,7 @@ class MainActivity : AppCompatActivity() {
                     val infoHasil = if (hasil.size >= 5000) "\nPERINGATAN: Hasil dibatasi maksimal 5.000 temuan." else ""
                     val laporan = "Kata kunci: $query\nStatus: $status\nJumlah file: ${files.size}\nJumlah temuan: ${hasil.size}" +
                         infoBatas + infoHasil + ringkasanLewati + ringkasanError + "\n\n" +
-                        hasil.joinToString("\n") { "\${it.path} | baris \${it.baris} | \${it.cuplikan}" }
+                        hasil.joinToString("\n") { "${it.path} | baris ${it.baris} | ${it.cuplikan}" }
 
                     val reportBytes = laporan.toByteArray(Charsets.UTF_8)
                     if (reportBytes.size > 8 * 1024 * 1024) {
