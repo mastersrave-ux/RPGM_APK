@@ -14,7 +14,6 @@ internal class RpgmTargetCollector {
     private val polaDialogScript = Regex(
         """^(\\s*${'$'}gameVariables\\.setValue\\(\\s*21\\s*,\\s*(["'])(?!(?:[A-Za-z]{3,10}[\\^>]?\\.)?/)(?:[A-Z][a-z]*[A-Z][A-Za-z]*[\\^>]?\\.)?)((?:\\\\.|(?!\\2)[^\\\\])+)(\\2\\s*\\)\\s*;?\\s*)${'$'}"""
     )
-
     private val polaKodeRpgm = Regex(
         """(\\ [Tt]\[[^\]]*\]|\\[a-zA-Z]+\[\d+\]|\\[a-zA-Z]+|\\\W|<[^>]+>|%+\d+|\{\d+\})""".replace(" ", "")
     )
@@ -102,12 +101,33 @@ private fun kumpulkanTargetEventList(list: JsonArray, targets: MutableList<Targe
                         val hp = help.getAsJsonArray("parameters")
                         if (hp != null && hp.size() > 0 && hp[0].isJsonPrimitive && hp[0].asString.isNotBlank()) {
                             val text = hp[0].asString
-                            targets.add(Target(text, null) { result -> hp.set(0, com.google.gson.JsonPrimitive(result)) })
+                            targets.add(Target(text, null, { result -> hp.set(0, com.google.gson.JsonPrimitive(result)) }, isHelp = true))
                         }
                         j++
                     }
                     i = j
                     continue
+                }
+            }
+            355, 655 -> {
+                if (params.size() > 0 && params[0].isJsonPrimitive && params[0].asString.isNotBlank()) {
+                    val match = polaDialogScript.matchEntire(params[0].asString)
+                    if (match != null) {
+                        val source = Regex("""\\(.)""").replace(match.groupValues[3]) {
+                            if (it.groupValues[1] == "n") "\n" else it.groupValues[1]
+                        }
+                        if (source.isNotBlank()) {
+                            val quote = match.groupValues[2]
+                            val prefix = match.groupValues[1]
+                            val suffix = match.groupValues[4]
+                            targets.add(Target(source, null) { result ->
+                                val safe = result.replace("\\", "\\\\")
+                                    .replace(quote, "\\$quote")
+                                    .replace("\n", "\\n")
+                                params[0] = com.google.gson.JsonPrimitive(prefix + safe + suffix)
+                            })
+                        }
+                    }
                 }
             }
             405 -> {
@@ -228,6 +248,8 @@ fun collect(filename: String, data: JsonElement, lebarWajah: Int, lebarPolos: In
             }
         }
     }
+
+    if (filename == "scenario.json") targets.removeAll { it.teks.trimStart().startsWith("//") }
 
     // Filter hanya yang punya teks nyata (bukan hanya kode)
     return targets.filter {
