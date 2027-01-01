@@ -476,56 +476,24 @@ class MainActivity : AppCompatActivity() {
     }
 
     // ===================== HELPER FILE (SAF) =====================
-    private fun getProjectRoot(): DocumentFile? {
-        val uri = projectUri ?: return null
-        return DocumentFile.fromTreeUri(this, uri)
+    private val projectStorage by lazy {
+        ProjectStorage(
+            context = applicationContext,
+            rootUri = { projectUri },
+            logger = ::log
+        )
     }
 
-    private fun findFile(name: String): DocumentFile? {
-        return getProjectRoot()?.findFile(name)
-    }
+    private fun getProjectRoot(): DocumentFile? = projectStorage.root()
 
-    private fun findOrCreateFolder(name: String): DocumentFile? {
-        val root = getProjectRoot() ?: return null
-        return root.findFile(name) ?: root.createDirectory(name)
-    }
+    private fun findFile(name: String): DocumentFile? = projectStorage.findFile(name)
 
-    private fun readTextFile(name: String): String? {
-        val file = findFile(name) ?: return null
-        if (file.length() > 32L * 1024L * 1024L) {
-            log("[FILE] $name terlalu besar untuk dibaca (maksimal 32 MB).")
-            return null
-        }
-        return try {
-            val bytes = bacaByteTerbatas(file, 32 * 1024 * 1024) ?: run {
-                log("[FILE] $name tidak terbaca atau melebihi batas 32 MB.")
-                return null
-            }
-            String(bytes, Charsets.UTF_8)
-        } catch (e: Exception) {
-            log("[FILE] Gagal membaca $name: ${e.message}")
-            null
-        }
-    }
+    private fun findOrCreateFolder(name: String): DocumentFile? = projectStorage.findOrCreateFolder(name)
 
-    private fun writeTextFile(folder: DocumentFile?, name: String, content: String): Boolean {
-        if (folder == null) return false
-        return try {
-            val file = folder.findFile(name) ?: folder.createFile("text/plain", name) ?: return false
-            val bytes = content.toByteArray(Charsets.UTF_8)
-            val written = contentResolver.openOutputStream(file.uri, "wt")?.use { out ->
-                out.write(bytes)
-                out.flush()
-                true
-            } ?: false
-            if (!written) return false
-            val verified = bacaByteTerbatas(file, 32 * 1024 * 1024)
-            verified != null && verified.contentEquals(bytes)
-        } catch (e: Exception) {
-            log("[FILE] Gagal menulis/verifikasi $name: ${e.message}")
-            false
-        }
-    }
+    private fun readTextFile(name: String): String? = projectStorage.readTextFile(name)
+
+    private fun writeTextFile(folder: DocumentFile?, name: String, content: String): Boolean =
+        projectStorage.writeTextFile(folder, name, content)
 
     private val diagnosticLock = Any()
 
