@@ -116,15 +116,14 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnRapikan: Button
     private lateinit var btnPasang: Button
     private lateinit var btnStop: Button
-    @Volatile private var isRunning = false
-    // Flag bersama agar tombol notifikasi dapat meminta proses aktif berhenti aman.
+    // Status runtime dipakai bersama oleh Activity dan foreground service.
+    private val runtimeState by lazy { TranslationRuntimeState(applicationContext) }
+    private var isRunning: Boolean
+        get() = runtimeState.isRunning
+        set(value) { runtimeState.isRunning = value }
     private var stopFlag: Boolean
-        get() = getSharedPreferences("translation_runtime", MODE_PRIVATE)
-            .getBoolean("stop_requested", false)
-        set(value) {
-            getSharedPreferences("translation_runtime", MODE_PRIVATE)
-                .edit().putBoolean("stop_requested", value).apply()
-        }
+        get() = runtimeState.stopRequested
+        set(value) { runtimeState.stopRequested = value }
 
     // ===================== SAF =====================
     private val openTreeLauncher = registerForActivityResult(
