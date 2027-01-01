@@ -1441,7 +1441,7 @@ class MainActivity : AppCompatActivity() {
                         clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Lokasi temuan RPGM", lokasi))
                         Toast.makeText(this, "Lokasi file dan nomor baris disalin.", Toast.LENGTH_SHORT).show()
                     }
-                    .setPositiveButton("Buka file") { _, _ ->
+                    .setNegativeButton("Buka eksternal") { _, _ ->
                         try {
                             val mime = when (item.file.name?.substringAfterLast('.', "")?.lowercase()) {
                                 "json" -> "application/json"
@@ -1459,10 +1459,34 @@ class MainActivity : AppCompatActivity() {
                             Toast.makeText(this, "Tidak ada aplikasi yang dapat membuka file ini: ${e.message}", Toast.LENGTH_LONG).show()
                         }
                     }
+                    .setPositiveButton("Lihat baris") { _, _ -> tampilkanKonteksBaris(item) }
                     .show()
             }
             .setPositiveButton("Tutup", null)
             .show()
+    }
+
+    private fun tampilkanKonteksBaris(item: HasilCariTeks) {
+        scope.launch {
+            val content = withContext(Dispatchers.IO) { bacaFilePencarian(item.file) }
+            if (content == null) {
+                showTaskPopup("File tidak dapat dibaca", "Tidak dapat membuka isi ${item.path}. File mungkin berubah, tidak memiliki izin baca, atau melebihi batas aman 4 MB.")
+                return@launch
+            }
+            val lines = content.split("\n")
+            val target = (item.baris - 1).coerceIn(0, (lines.size - 1).coerceAtLeast(0))
+            val start = (target - 10).coerceAtLeast(0)
+            val end = (target + 10).coerceAtMost(lines.lastIndex)
+            val display = (start..end).joinToString("\n") { index ->
+                val marker = if (index == target) " >>> " else "     "
+                "$marker${index + 1}: ${lines[index].trimEnd().take(500)}"
+            }
+            AlertDialog.Builder(this@MainActivity)
+                .setTitle("${item.path} • baris ${item.baris}")
+                .setMessage(display)
+                .setPositiveButton("Mengerti", null)
+                .show()
+        }
     }
 
     private fun dialogCariTeks() {
