@@ -9,7 +9,7 @@ import com.google.gson.JsonObject
  * Logika ekstraksi dipertahankan; pembungkus baris diinjeksi dari pemanggil.
  */
 internal class RpgmTargetCollector {
-    data class Target(val teks: String, val lebar: Int?, val apply: (String) -> Unit, val isHelp: Boolean = false)
+    data class Target(val teks: String, val lebar: Int?, val isHelp: Boolean = false, val apply: (String) -> Unit)
 
     private val polaDialogScript = Regex(
         """^(\s*${'$'}gameVariables\.setValue\(\s*21\s*,\s*(["'])(?!(?:[A-Za-z]{3,10}[\^>]?\.)?/)(?:[A-Z][a-z]*[A-Z][A-Za-z]*[\^>]?\.)?)((?:\\.|(?!\2)[^\\])+)(\2\s*\)\s*;?\s*)${'$'}"""
@@ -101,7 +101,7 @@ private fun kumpulkanTargetEventList(list: JsonArray, targets: MutableList<Targe
                         val hp = help.getAsJsonArray("parameters")
                         if (hp != null && hp.size() > 0 && hp[0].isJsonPrimitive && hp[0].asString.isNotBlank()) {
                             val text = hp[0].asString
-                            targets.add(Target(text, null, { result -> hp.set(0, com.google.gson.JsonPrimitive(result)) }, isHelp = true))
+                            targets.add(Target(text, null, isHelp = true) { result -> hp.set(0, com.google.gson.JsonPrimitive(result)) } )
                         }
                         j++
                     }
