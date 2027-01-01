@@ -808,178 +808,35 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    // JSON worker sudah bebas dari Activity; tahap berikutnya memindahkan pemilik job ke Service.
+    private val jsonTranslationWorker by lazy {
+        JsonTranslationWorker(
+            context = applicationContext,
+            storage = projectStorage,
+            engine = translationEngine,
+            collector = targetCollector,
+            gson = gson,
+            manualFailures = manualFailureStore,
+            contextHistory = konteks,
+            stopRequested = { stopFlag },
+            onLog = ::log,
+            onProgress = ::setProgress,
+            onComplete = {
+                showTaskPopup(
+                    "Semua tugas selesai",
+                    "Seluruh proses translate telah selesai. Periksa folder hasil untuk melihat file terjemahan."
+                )
+            },
+            modelName = { MODELS[modelIndex] },
+            faceWidth = lebarWajah,
+            plainWidth = lebarPolos,
+            batchSize = UKURAN_BATCH,
+            contextLimit = JUMLAH_KONTEKS
+        )
+    }
+
     private suspend fun prosesTranslateIo() {
-        val dataFolder = gameFolder("data") ?: run {
-            log("[!] Folder data/ atau www/data/ tidak ditemukan")
-            return
-        }
-        val hasilFolder = findOrCreateFolder("hasil") ?: return
-        val ckptFolder = findOrCreateFolder("temp_checkpoint") ?: run {
-            log("[!] Folder temp_checkpoint tidak bisa dibuat")
-            return
-        }
-        val files = dataFolder.listFiles()
-            ?.filter { it.isFile && it.name?.endsWith(".json", true) == true }
-            ?.sortedBy { it.name } ?: emptyList()
-        if (files.isEmpty()) {
-            log("[!] Tidak ada file JSON di folder data/")
-            return
-        }
-
-        log("=== Mulai Translate | ${files.size} file | Model ${MODELS[modelIndex]} ===")
-        log("Rasio: Widescreen ($lebarWajah / $lebarPolos)")
-        var fileKe = 0
-        for (file in files) {
-            if (stopFlag) break
-            fileKe++
-            val name = file.name ?: continue
-            setProgress(fileKe, files.size, "File: $name")
-            if (hasilFolder.findFile(name) != null) {
-                log("[LEWATI] $name (sudah ada di hasil)")
-                continue
-            }
-
-            val checkpoint = ckptFolder.findFile(name)
-            // Indeks hanya sah jika file checkpoint pasangannya masih ada.
-            // Ini mencegah state lama melewati teks saat checkpoint sudah terhapus.
-            val stateFile = if (checkpoint != null) ckptFolder.findFile("$name.state") else null
-            val inputFile = checkpoint ?: file
-            if (inputFile.length() > 32_000_000L) {
-                log("[!] Lewati $name (JSON/checkpoint lebih dari 32 MB; file asli tidak diubah)")
-                continue
-            }
-            val jsonText = bacaFile(inputFile)
-            if (jsonText.isNullOrBlank()) {
-                log("[!] Gagal membaca $name")
-                continue
-            }
-            if (!kedalamanJsonAman(jsonText, 128)) {
-                log("[!] Lewati $name: struktur JSON melebihi 128 tingkat atau tidak seimbang.")
-                continue
-            }
-            val data = try { JsonParser.parseString(jsonText) }
-            catch (e: Exception) {
-                log("[!] Gagal parse $name: ${e.message}")
-                continue
-            }
-
-            val targets = kumpulkanSemuaTarget(name, data)
-            val gagalManual = mutableListOf<String>()
-            if (targets.isEmpty()) {
-                writeJsonToHasil(hasilFolder, name, data)
-                checkpoint?.delete()
-                stateFile?.delete()
-                continue
-            }
-
-            val prefs = getSharedPreferences("translation_checkpoint", MODE_PRIVATE)
-            val prefKey = "idx_" + (projectUri?.toString().orEmpty() + "|" + name).hashCode().toUInt().toString(16)
-            val stateText = stateFile?.let { bacaFile(it)?.trim() }
-            // File .state di folder proyek bertahan setelah uninstall dan menjadi sumber indeks utama.
-            // SharedPreferences hanya cadangan untuk checkpoint lama yang belum memiliki .state.
-            // Jika checkpoint hilang, data yang dimuat adalah file asli: wajib mulai dari 0.
-            val savedIndex = if (checkpoint != null) {
-                // Jika .state ada, hanya indeks valid dari file itu yang boleh dipakai.
-                // File .state rusak/tidak terbaca berarti posisi tidak pasti: mulai dari 0
-                // agar tidak memakai indeks SharedPreferences lama yang mungkin tidak cocok.
-                if (stateFile != null) {
-                    stateText?.toIntOrNull() ?: run {
-                        log("[CHECKPOINT] $name: file .state ada tetapi tidak valid/tidak terbaca; mulai dari 0 agar tidak ada teks terlewati.")
-                        0
-                    }
-                } else if (prefs.contains(prefKey)) {
-                    // Cadangan untuk checkpoint lama pada instalasi yang sama.
-                    prefs.getInt(prefKey, 0)
-                } else {
-                    // Migrasi checkpoint APK lama: versi sebelumnya belum membuat .state.
-                    // Estimasi hanya prefix yang terbukti berubah dibanding JSON asli.
-                    // Jika ada teks sama/tidak berubah, berhenti di sana agar tidak melewati teks.
-                    try {
-                            val originalText = bacaFile(file)
-                            val originalData = originalText?.let { JsonParser.parseString(it) }
-                            val originalTargets = originalData?.let { kumpulkanSemuaTarget(name, it) }
-                            if (originalTargets != null && originalTargets.size == targets.size) {
-                                val recovered = originalTargets.zip(targets)
-                                    .takeWhile { (original, saved) -> original.teks != saved.teks }
-                                    .size
-                                if (recovered > 0) {
-                                    log("[CHECKPOINT] $name: indeks lama dipulihkan secara aman dari isi JSON ($recovered/${targets.size}).")
-                                } else {
-                                    log("[CHECKPOINT] $name: checkpoint lama tidak memiliki .state; posisi tidak dapat dipastikan, mulai dari 0 agar teks tidak terlewati.")
-                                }
-                                recovered
-                            } else {
-                                log("[CHECKPOINT] $name: struktur checkpoint lama tidak cocok dengan file asli; mulai dari 0.")
-                                0
-                            }
-                        } catch (e: Exception) {
-                            log("[CHECKPOINT] $name: gagal membaca checkpoint lama (${e.message}); mulai dari 0.")
-                            0
-                        }
-                    }
-            } else {
-                if (prefs.contains(prefKey)) prefs.edit().remove(prefKey).commit()
-                null
-            }
-            val validIndex = savedIndex != null && savedIndex in 0..targets.size
-            if (checkpoint != null && savedIndex != null && !validIndex) {
-                log("[CHECKPOINT] Indeks $name tidak valid; mulai ulang dari teks pertama agar tidak ada teks yang terlewati.")
-            }
-            var idx = if (validIndex) savedIndex!! else 0
-            log("[PROSES] $name | ${targets.size} teks | lanjut dari $idx")
-            while (idx < targets.size) {
-                if (stopFlag) break
-                val end = min(idx + UKURAN_BATCH, targets.size)
-                val batch = targets.subList(idx, end)
-                val translated = translateBatch(batch.map { it.teks to it.lebar }, gagalManual)
-                batch.zip(translated).forEach { (target, result) ->
-                    target.apply(result)
-                }
-                if (gagalManual.isNotEmpty()) {
-                    if (!catatManualGagal(name, gagalManual)) {
-                        throw IllegalStateException("Daftar teks gagal untuk $name tidak dapat disimpan ke manual.txt. Checkpoint dipertahankan; periksa ruang dan izin penyimpanan lalu coba lagi.")
-                    }
-                    gagalManual.clear()
-                }
-                konteks.addAll(translated.filter { it.isNotBlank() })
-                while (konteks.size > JUMLAH_KONTEKS) konteks.removeAt(0)
-                idx = end
-
-                // Simpan data dan indeks setiap batch agar aman jika aplikasi ditutup.
-                // JSON checkpoint dan file .state berada di folder proyek (SAF);
-                // SharedPreferences hanya menjadi salinan cadangan indeks.
-                writeJsonToHasil(ckptFolder, name, data)
-                // Simpan indeks ke folder proyek agar dapat dipulihkan setelah update
-                // maupun uninstall-install. SharedPreferences tetap disimpan sebagai cadangan.
-                if (!tulisTeksCheckpointAman(ckptFolder, "$name.state", idx.toString())) {
-                    throw IllegalStateException("Indeks checkpoint $name gagal disimpan ke temp_checkpoint pada teks $idx. Checkpoint JSON dipertahankan; proses dihentikan agar posisi tidak hilang.")
-                }
-                if (!prefs.edit().putInt(prefKey, idx).commit()) {
-                    throw IllegalStateException("Indeks checkpoint $name gagal disimpan ke penyimpanan internal aplikasi pada teks $idx.")
-                }
-                log("[CHECKPOINT] $name tersimpan pada teks $idx (file .state + cadangan internal).")
-                setProgress(idx, targets.size, "$name • $idx/${targets.size}")
-            }
-
-            if (stopFlag) {
-                log("[CHECKPOINT] $name tersimpan di temp_checkpoint pada teks $idx/${targets.size}")
-                break
-            }
-            writeJsonToHasil(hasilFolder, name, data)
-            ckptFolder.findFile(name)?.delete()
-            ckptFolder.findFile("$name.state")?.delete()
-            prefs.edit().remove(prefKey).commit()
-            log("[SELESAI] $name")
-        }
-
-        if (stopFlag) {
-            log("=== Proses dihentikan. Jalankan lagi untuk melanjutkan dari checkpoint. ===")
-        } else {
-            log("=== SEMUA PROSES SELESAI ===")
-            withContext(Dispatchers.Main) {
-                showTaskPopup("Semua tugas selesai", "Seluruh proses translate telah selesai. Periksa folder hasil untuk melihat file terjemahan.")
-            }
-        }
+        jsonTranslationWorker.run()
     }
 
     private fun writeJsonToHasil(folder: DocumentFile, name: String, data: JsonElement) {
