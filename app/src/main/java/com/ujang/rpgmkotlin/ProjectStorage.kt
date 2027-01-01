@@ -72,6 +72,27 @@ internal class ProjectStorage(
         }
     }
 
+    /** Append a diagnostic line without replacing earlier project logs. */
+    fun appendTextFile(folder: DocumentFile?, name: String, content: String): Boolean {
+        if (folder == null) return false
+        return try {
+            val file = folder.findFile(name) ?: folder.createFile("text/plain", name) ?: return false
+            val bytes = content.toByteArray(Charsets.UTF_8)
+            if (file.length() + bytes.size > maxTextBytes) {
+                diagnostic("[LOG] $name mencapai batas 32 MB; baris baru hanya disimpan di log internal.")
+                return false
+            }
+            resolver.openOutputStream(file.uri, "wa")?.use { out ->
+                out.write(bytes)
+                out.flush()
+            } ?: return false
+            true
+        } catch (e: Exception) {
+            diagnostic("[LOG] Gagal menambahkan ke $name: ${e.message}")
+            false
+        }
+    }
+
     fun writeTextFile(folder: DocumentFile?, name: String, content: String): Boolean {
         if (folder == null) return false
         return try {
