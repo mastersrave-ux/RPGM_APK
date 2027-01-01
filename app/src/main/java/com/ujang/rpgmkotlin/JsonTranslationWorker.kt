@@ -98,38 +98,20 @@ internal class JsonTranslationWorker(
             val prefKey = "idx_" + (projectUri + "|" + name).hashCode().toUInt().toString(16)
             val stateText = stateFile?.let { storage.readText(it)?.trim() }
             val savedIndex = if (checkpoint != null) {
-                if (stateFile != null) {
-                    stateText?.toIntOrNull() ?: run {
-                        onLog("[CHECKPOINT] $name: file .state ada tetapi tidak valid/tidak terbaca; mulai dari 0 agar tidak ada teks terlewati.")
-                        0
-                    }
-                } else if (checkpointPrefs.contains(prefKey)) {
-                    checkpointPrefs.getInt(prefKey, 0)
+                val parts = stateText?.split("|")
+                val parsedIndex = parts?.getOrNull(0)?.toIntOrNull()
+                val savedHash = parts?.getOrNull(1)
+                val currentHash = sha256(jsonText)
+                if (parsedIndex != null && savedHash != null && savedHash == currentHash) {
+                    parsedIndex
                 } else {
-                    try {
-                        val originalText = storage.readText(file)
-                        val originalData = originalText?.let { JsonParser.parseString(it) }
-                        val originalTargets = originalData?.let {
-                            collector.collect(name, it, faceWidth, plainWidth, ::wrapText)
-                        }
-                        if (originalTargets != null && originalTargets.size == targets.size) {
-                            val recovered = originalTargets.zip(targets)
-                                .takeWhile { (original, saved) -> original.teks != saved.teks }
-                                .size
-                            if (recovered > 0) {
-                                onLog("[CHECKPOINT] $name: indeks lama dipulihkan secara aman dari isi JSON ($recovered/${targets.size}).")
-                            } else {
-                                onLog("[CHECKPOINT] $name: checkpoint lama tidak memiliki .state; posisi tidak dapat dipastikan, mulai dari 0 agar teks tidak terlewati.")
-                            }
-                            recovered
-                        } else {
-                            onLog("[CHECKPOINT] $name: struktur checkpoint lama tidak cocok dengan file asli; mulai dari 0.")
-                            0
-                        }
-                    } catch (e: Exception) {
-                        onLog("[CHECKPOINT] $name: gagal membaca checkpoint lama (${e.message}); mulai dari 0.")
-                        0
-                    }
+                    onLog(
+                        if (stateText?.contains("|") == true)
+                            "[CHECKPOINT] $name: identitas isi checkpoint tidak cocok/tidak valid; mulai dari 0 agar tidak ada teks terlewati."
+                        else
+                            "[CHECKPOINT] $name: format checkpoint lama belum memiliki verifikasi isi; mulai dari 0 agar tidak ada teks terlewati."
+                    )
+                    0
                 }
             } else {
                 if (checkpointPrefs.contains(prefKey)) checkpointPrefs.edit().remove(prefKey).commit()
@@ -161,8 +143,13 @@ internal class JsonTranslationWorker(
                 index = end
 
                 writeJson(checkpointFolder, name, data)
-                if (!storage.writeCheckpointIndex(checkpointFolder, "$name.state", index.toString())) {
-                    throw IllegalStateException("Indeks checkpoint $name gagal disimpan ke temp_checkpoint pada teks $index. Checkpoint JSON dipertahankan; proses dihentikan agar posisi tidak hilang.")
+                val savedCheckpoint = checkpointFolder.findFile(name)
+                    ?: throw IllegalStateException("File checkpoint $name tidak ditemukan setelah disimpan.")
+                val checkpointText = storage.readText(savedCheckpoint)
+                    ?: throw IllegalStateException("Isi checkpoint $name tidak dapat dibaca untuk verifikasi identitas.")
+                val checkpointState = "$index|${sha256(checkpointText)}"
+                if (!storage.writeCheckpointIndex(checkpointFolder, "$name.state", checkpointState)) {
+                    throw IllegalStateException("Indeks/identitas checkpoint $name gagal disimpan ke temp_checkpoint pada teks $index. Checkpoint JSON dipertahankan; proses dihentikan agar posisi tidak hilang.")
                 }
                 if (!checkpointPrefs.edit().putInt(prefKey, index).commit()) {
                     throw IllegalStateException("Indeks checkpoint $name gagal disimpan ke penyimpanan internal aplikasi pada teks $index.")
@@ -188,6 +175,12 @@ internal class JsonTranslationWorker(
             onLog("=== SEMUA PROSES SELESAI ===")
             onComplete()
         }
+    }
+
+    private fun sha256(value: String): String {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(value.toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }
     }
 
     private fun writeJson(folder: DocumentFile, name: String, data: JsonElement) {
