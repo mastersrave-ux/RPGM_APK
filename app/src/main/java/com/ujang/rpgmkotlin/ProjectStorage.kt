@@ -167,34 +167,16 @@ internal class ProjectStorage(
     }
 
     /**
-     * Persist a small checkpoint index in-place and restore the previous value
-     * if the provider reports a failed write or read-back verification.
+     * Persist the checkpoint index using the same staged-write, read-back,
+     * and backup recovery path as JSON/cache files. Never truncate the only
+     * valid checkpoint index before the replacement has been verified.
      */
     fun writeCheckpointIndex(folder: DocumentFile, name: String, value: String): Boolean {
-        val existing = folder.findFile(name)
-        val target = existing ?: try {
-            folder.createFile("text/plain", name)
-        } catch (_: Exception) { null } ?: return false
-        val previous = if (existing != null) readLimited(existing)?.toString(Charsets.UTF_8) else null
-        val bytes = value.toByteArray(Charsets.UTF_8)
         return try {
-            resolver.openOutputStream(target.uri, "wt")?.use { stream ->
-                stream.write(bytes)
-                stream.flush()
-            } ?: return false
-            val installed = folder.findFile(name) ?: target
-            val actual = readLimited(installed)
-            if (actual != null && actual.contentEquals(bytes)) true
-            else {
-                if (previous != null) runCatching {
-                    resolver.openOutputStream(target.uri, "wt")?.use { it.write(previous.toByteArray(Charsets.UTF_8)); it.flush() }
-                }
-                false
-            }
-        } catch (_: Exception) {
-            if (previous != null) runCatching {
-                resolver.openOutputStream(target.uri, "wt")?.use { it.write(previous.toByteArray(Charsets.UTF_8)); it.flush() }
-            }
+            writeVerifiedReplace(folder, name, value.toByteArray(Charsets.UTF_8))
+            true
+        } catch (e: Exception) {
+            diagnostic("[CHECKPOINT] Gagal menyimpan $name secara aman: ${e.message}")
             false
         }
     }
