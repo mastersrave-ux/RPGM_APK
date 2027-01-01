@@ -1435,6 +1435,12 @@ class MainActivity : AppCompatActivity() {
                     .setTitle("Lokasi teks ditemukan")
                     .setMessage("File: ${item.path}\nBaris: ${item.baris}\n\n${item.cuplikan}")
                     .setNegativeButton("Tutup", null)
+                    .setNeutralButton("Salin lokasi") { _, _ ->
+                        val lokasi = "${item.path} | baris ${item.baris}"
+                        val clipboard = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Lokasi temuan RPGM", lokasi))
+                        Toast.makeText(this, "Lokasi file dan nomor baris disalin.", Toast.LENGTH_SHORT).show()
+                    }
                     .setPositiveButton("Buka file") { _, _ ->
                         try {
                             val mime = when (item.file.name?.substringAfterLast('.', "")?.lowercase()) {
@@ -1442,13 +1448,13 @@ class MainActivity : AppCompatActivity() {
                                 "js" -> "text/javascript"
                                 "csv" -> "text/csv"
                                 "html" -> "text/html"
-                                else -> "text/plain"
+                                else -> "*/*"
                             }
                             val intent = Intent(Intent.ACTION_VIEW).apply {
                                 setDataAndType(item.file.uri, mime)
                                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                             }
-                            startActivity(Intent.createChooser(intent, "Buka file dengan"))
+                            startActivity(Intent.createChooser(intent, "Pilih aplikasi untuk membuka ${item.file.name}"))
                         } catch (e: Exception) {
                             Toast.makeText(this, "Tidak ada aplikasi yang dapat membuka file ini: ${e.message}", Toast.LENGTH_LONG).show()
                         }
