@@ -39,6 +39,32 @@ internal class TranslationRuntimeState(context: Context) {
             .apply()
     }
 
+    /** Hasil terminal terakhir agar status tetap terlihat setelah Activity dibuka ulang. */
+    var lastStatus: String
+        get() = prefs.getString(KEY_LAST_STATUS, "idle") ?: "idle"
+        set(value) { prefs.edit().putString(KEY_LAST_STATUS, value.take(32)).apply() }
+
+    var lastTask: String
+        get() = prefs.getString(KEY_LAST_TASK, "") ?: ""
+        set(value) { prefs.edit().putString(KEY_LAST_TASK, value.take(32)).apply() }
+
+    var lastError: String
+        get() = prefs.getString(KEY_LAST_ERROR, "") ?: ""
+        set(value) { prefs.edit().putString(KEY_LAST_ERROR, value.take(500)).apply() }
+
+    var lastEventAt: Long
+        get() = prefs.getLong(KEY_LAST_EVENT_AT, 0L)
+        set(value) { prefs.edit().putLong(KEY_LAST_EVENT_AT, value).apply() }
+
+    fun recordTerminal(status: String, task: String, error: String = "") {
+        prefs.edit()
+            .putString(KEY_LAST_STATUS, status.take(32))
+            .putString(KEY_LAST_TASK, task.take(32))
+            .putString(KEY_LAST_ERROR, error.take(500))
+            .putLong(KEY_LAST_EVENT_AT, System.currentTimeMillis())
+            .apply()
+    }
+
     companion object {
         const val PREFS_NAME = "translation_runtime"
         const val KEY_RUNNING = "is_running"
@@ -46,5 +72,9 @@ internal class TranslationRuntimeState(context: Context) {
         private const val KEY_PROGRESS_CURRENT = "progress_current"
         private const val KEY_PROGRESS_TOTAL = "progress_total"
         private const val KEY_PROGRESS_LABEL = "progress_label"
+        private const val KEY_LAST_STATUS = "last_status"
+        private const val KEY_LAST_TASK = "last_task"
+        private const val KEY_LAST_ERROR = "last_error"
+        private const val KEY_LAST_EVENT_AT = "last_event_at"
     }
 }
