@@ -9,8 +9,19 @@ import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import java.io.FileOutputStream
 
 class TranslationKeepAliveService : Service() {
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var translationJob: Job? = null
+    private val runtimeState by lazy { TranslationRuntimeState(applicationContext) }
     private var wakeLock: PowerManager.WakeLock? = null
 
     override fun onCreate() {
@@ -56,20 +67,98 @@ class TranslationKeepAliveService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
+            ACTION_START_JSON -> startJsonTranslation()
             ACTION_STOP -> {
                 // Tunggu batch aktif selesai agar checkpoint tetap tersimpan.
                 TranslationRuntimeState(applicationContext).stopRequested = true
                 updateNotification("Permintaan berhenti diterima. Menunggu batch aktif selesai...")
+                publishEvent().putExtra(EXTRA_LOG, "[SERVICE] Permintaan berhenti diterima.")
             }
             ACTION_UPDATE_PROGRESS -> {
                 val current = intent.getIntExtra(EXTRA_CURRENT, 0).coerceAtLeast(0)
                 val total = intent.getIntExtra(EXTRA_TOTAL, 0).coerceAtLeast(0)
                 val label = intent.getStringExtra(EXTRA_LABEL).orEmpty().take(120)
                 val detail = if (total > 0) "$label • $current/$total" else label.ifBlank { "Terjemahan sedang berjalan..." }
+                runtimeState.updateProgress(current, total, label)
                 updateNotification(detail, current, total)
+                publishEvent()
+                    .putExtra(EXTRA_CURRENT, current)
+                    .putExtra(EXTRA_TOTAL, total)
+                    .putExtra(EXTRA_LABEL, label)
             }
         }
         return START_NOT_STICKY
+    }
+
+    private fun startJsonTranslation() {
+        if (translationJob?.isActive == true) {
+            updateNotification("Penerjemahan JSON masih berjalan.")
+            return
+        }
+        runtimeState.stopRequested = false
+        runtimeState.isRunning = true
+        publishEvent().putExtra(EXTRA_LOG, "[SERVICE] Worker JSON diambil alih oleh foreground service.")
+        translationJob = serviceScope.launch {
+            try {
+                val worker = TranslationRuntimeFactory(applicationContext).createJsonWorker(
+                    onLog = { message ->
+                        appendDiagnostic(message)
+                        publishEvent().putExtra(EXTRA_LOG, message)
+                    },
+                    onProgress = { current, total, label ->
+                        runtimeState.updateProgress(current, total, label)
+                        updateNotification(label, current, total)
+                        publishEvent()
+                            .putExtra(EXTRA_CURRENT, current)
+                            .putExtra(EXTRA_TOTAL, total)
+                            .putExtra(EXTRA_LABEL, label)
+                    },
+                    onComplete = {
+                        publishEvent().putExtra(EXTRA_COMPLETE, true)
+                    }
+                )
+                worker.run()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val detail = e.message ?: e.javaClass.simpleName
+                appendDiagnostic("[ERROR] $detail")
+                appendDiagnostic("[ERROR] Tipe exception: ${e.javaClass.name}")
+                appendDiagnostic("[ERROR] Stack trace: ${e.stackTraceToString()}")
+                publishEvent()
+                    .putExtra(EXTRA_LOG, "[ERROR] $detail")
+                    .putExtra(EXTRA_ERROR, detail)
+                updateNotification("Terjemahan gagal: $detail")
+            } finally {
+                runtimeState.isRunning = false
+                val stopped = runtimeState.stopRequested
+                publishEvent()
+                    .putExtra(EXTRA_FINISHED, true)
+                    .putExtra(EXTRA_STOPPED, stopped)
+                if (stopped) updateNotification("Dihentikan. Checkpoint tersimpan.")
+                else updateNotification("Proses JSON selesai.")
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+            }
+        }
+    }
+
+    private fun publishEvent(): Intent {
+        val intent = Intent(ACTION_EVENT).setPackage(packageName)
+        sendBroadcast(intent)
+        return intent
+    }
+
+    private fun appendDiagnostic(message: String) {
+        runCatching {
+            synchronized(TranslationKeepAliveService::class.java) {
+                val file = java.io.File(filesDir, "RPGM_diagnostic_log.txt")
+                FileOutputStream(file, true).use { out ->
+                    out.write(("${System.currentTimeMillis()} | $message\\n").toByteArray(Charsets.UTF_8))
+                    out.flush()
+                }
+            }
+        }
     }
 
     private fun updateNotification(text: String, current: Int? = null, total: Int? = null) {
@@ -102,6 +191,7 @@ class TranslationKeepAliveService : Service() {
     override fun onDestroy() {
         try { wakeLock?.let { if (it.isHeld) it.release() } } catch (_: Exception) {}
         wakeLock = null
+        serviceScope.cancel()
         super.onDestroy()
     }
 
@@ -112,6 +202,13 @@ class TranslationKeepAliveService : Service() {
         private const val NOTIFICATION_ID = 2901
         private const val REQUEST_STOP = 2902
         private const val ACTION_STOP = "com.ujang.rpgmkotlin.action.STOP_TRANSLATION"
+        const val ACTION_START_JSON = "com.ujang.rpgmkotlin.action.START_JSON_TRANSLATION"
+        const val ACTION_EVENT = "com.ujang.rpgmkotlin.action.TRANSLATION_EVENT"
+        const val EXTRA_LOG = "event_log"
+        const val EXTRA_COMPLETE = "event_complete"
+        const val EXTRA_ERROR = "event_error"
+        const val EXTRA_FINISHED = "event_finished"
+        const val EXTRA_STOPPED = "event_stopped"
         const val ACTION_UPDATE_PROGRESS = "com.ujang.rpgmkotlin.action.UPDATE_PROGRESS"
         const val EXTRA_CURRENT = "progress_current"
         const val EXTRA_TOTAL = "progress_total"
