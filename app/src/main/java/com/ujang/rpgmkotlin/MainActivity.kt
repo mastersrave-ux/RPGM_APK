@@ -118,6 +118,38 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnStop: Button
     // Status runtime dipakai bersama oleh Activity dan foreground service.
     private val runtimeState by lazy { TranslationRuntimeState(applicationContext) }
+    private var translationReceiverRegistered = false
+    private val translationEventReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context?, intent: Intent?) {
+            if (intent?.action != TranslationKeepAliveService.ACTION_EVENT) return
+            intent.getStringExtra(TranslationKeepAliveService.EXTRA_LOG)?.let { message ->
+                if (::logBox.isInitialized) {
+                    logBox.append("$message\\n")
+                    logBox.post { (logBox.parent as? ScrollView)?.fullScroll(android.view.View.FOCUS_DOWN) }
+                }
+            }
+            if (intent.hasExtra(TranslationKeepAliveService.EXTRA_CURRENT)) {
+                val current = intent.getIntExtra(TranslationKeepAliveService.EXTRA_CURRENT, 0)
+                val total = intent.getIntExtra(TranslationKeepAliveService.EXTRA_TOTAL, 0)
+                val label = intent.getStringExtra(TranslationKeepAliveService.EXTRA_LABEL).orEmpty()
+                if (::progressBar.isInitialized) progressBar.progress =
+                    if (total > 0) (current * 100 / total).coerceIn(0, 100) else 0
+                if (::statusText.isInitialized) statusText.text = label.ifBlank { "$current / $total" }
+            }
+            intent.getStringExtra(TranslationKeepAliveService.EXTRA_ERROR)?.let { detail ->
+                showTaskPopup("Translate mengalami error", detail)
+            }
+            if (intent.getBooleanExtra(TranslationKeepAliveService.EXTRA_COMPLETE, false)) {
+                showTaskPopup("Semua tugas selesai", "Seluruh proses translate telah selesai. Periksa folder hasil untuk melihat file terjemahan.")
+            }
+            if (intent.getBooleanExtra(TranslationKeepAliveService.EXTRA_FINISHED, false)) {
+                isRunning = false
+                val stopped = intent.getBooleanExtra(TranslationKeepAliveService.EXTRA_STOPPED, false)
+                if (::statusText.isInitialized) statusText.text = if (stopped) "Dihentikan" else "Selesai"
+                if (stopped) showTaskPopup("Translate dihentikan", "Proses dihentikan. Jalankan kembali untuk melanjutkan dari checkpoint.")
+            }
+        }
+    }
     private var isRunning: Boolean
         get() = runtimeState.isRunning
         set(value) { runtimeState.isRunning = value }
@@ -297,13 +329,19 @@ class MainActivity : AppCompatActivity() {
         val ratio = Spinner(this)
         val ratioOptions = listOf("Portrait (9:16)", "Standar (4:3)", "Widescreen (16:9)")
         ratio.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, ratioOptions)
-        ratio.setSelection(2)
+        val savedRatio = getSharedPreferences("translation_options", MODE_PRIVATE)
+            .getInt("face_width", 62)
+        ratio.setSelection(when (savedRatio) { 32 -> 0; 38 -> 1; else -> 2 })
         ratio.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
             override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: android.view.View?, position: Int, id: Long) {
                 val values = listOf(32 to 42, 38 to 50, 62 to 76)[position]
                 lebarWajah = values.first
                 lebarPolos = values.second
+                getSharedPreferences("translation_options", MODE_PRIVATE).edit()
+                    .putInt("face_width", lebarWajah)
+                    .putInt("plain_width", lebarPolos)
+                    .apply()
                 log("[RASIO] ${ratioOptions[position]} (Wajah: ${lebarWajah}, Polos: ${lebarPolos})")
             }
         }
@@ -430,6 +468,13 @@ class MainActivity : AppCompatActivity() {
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 0.48f
         ))
         setContentView(root)
+        ContextCompat.registerReceiver(
+            this,
+            translationEventReceiver,
+            android.content.IntentFilter(TranslationKeepAliveService.ACTION_EVENT),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        translationReceiverRegistered = true
 
         log("=== RPG Maker MV/MZ All-in-One Suite v2.9 Android ===")
         val savedTreeUri = getSharedPreferences("project_folder", MODE_PRIVATE)
@@ -768,37 +813,22 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "Pilih Folder Proyek dulu", Toast.LENGTH_SHORT).show()
             return
         }
-        isRunning = true
         stopFlag = false
-        startTranslationKeepAlive()
-        scope.launch {
-            try {
-                // Tunggu pemuatan konfigurasi dari pemilihan folder agar tidak terjadi race.
-                configJob?.join()
-                // Muat ulang agar perubahan api_keys.txt dan kamus.txt selalu terbaca.
-                withContext(Dispatchers.IO) { loadKeysAndKamus() }
-                if (apiKeys.isEmpty()) {
-                    Toast.makeText(this@MainActivity, "api_keys.txt kosong / tidak ditemukan", Toast.LENGTH_LONG).show()
-                    statusText.text = "API key belum tersedia"
-                    showTaskPopup("Translate tidak dapat dimulai", "api_keys.txt kosong atau tidak ditemukan. Periksa file tersebut di folder utama proyek.")
-                    return@launch
+        isRunning = true
+        runtimeState.updateProgress(0, 0, "Menyiapkan penerjemahan JSON...")
+        statusText.text = "Menyiapkan penerjemahan JSON..."
+        try {
+            ContextCompat.startForegroundService(
+                this,
+                Intent(this, TranslationKeepAliveService::class.java).apply {
+                    action = TranslationKeepAliveService.ACTION_START_JSON
                 }
-                prosesTranslate()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                val detail = e.message ?: e.javaClass.simpleName
-                log("[ERROR] $detail")
-                log("[ERROR] Tipe exception: ${e.javaClass.name}")
-                log("[ERROR] Stack trace: " + e.stackTraceToString())
-                eksporLogDiagnostik("Translate gagal: $detail")
-                showTaskPopup("Translate mengalami error", "$detail\\n\\nLaporan RPGM_diagnostic_log.txt disimpan di folder game jika izin penyimpanan mengizinkan.")
-            } finally {
-                isRunning = false
-                stopTranslationKeepAlive()
-                statusText.text = if (stopFlag) "Dihentikan" else "Selesai"
-                if (stopFlag) showTaskPopup("Translate dihentikan", "Proses dihentikan. Jalankan kembali untuk melanjutkan dari checkpoint.")
-            }
+            )
+            log("[SERVICE] Permintaan penerjemahan JSON dikirim ke foreground service.")
+        } catch (e: Exception) {
+            isRunning = false
+            log("[ERROR] Gagal memulai layanan penerjemahan: ${e.message}")
+            showTaskPopup("Translate tidak dapat dimulai", e.message ?: "Layanan latar tidak dapat dijalankan.")
         }
     }
 
@@ -2924,6 +2954,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        if (translationReceiverRegistered) {
+            runCatching { unregisterReceiver(translationEventReceiver) }
+            translationReceiverRegistered = false
+        }
         super.onDestroy()
         scope.cancel()
     }
