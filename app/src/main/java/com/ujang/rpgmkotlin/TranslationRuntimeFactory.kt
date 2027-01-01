@@ -12,7 +12,10 @@ internal class TranslationRuntimeFactory(context: Context) {
     private val storage = ProjectStorage(appContext)
     private val gson = Gson()
     private val runtimeState = TranslationRuntimeState(appContext)
-    private val models = listOf("gemini-3.5-flash-lite", "gemini-3.1-flash-lite")
+    private fun models(): List<String> {
+        val p = appContext.getSharedPreferences("gemini_model_settings", Context.MODE_PRIVATE)
+        return listOf(p.getString("primary_model", "gemini-3.5-flash-lite").orEmpty(), p.getString("backup_model", "gemini-3.1-flash-lite").orEmpty()).map { it.trim().removePrefix("models/") }.filter { it.isNotBlank() }.distinct()
+    }
     private val style = """
         Terjemahkan ke Bahasa Indonesia yang natural, luwes, tidak kaku, dan mudah dimengerti.
         Terjemahkan makna kalimat secara utuh, jangan kata per kata.
@@ -78,7 +81,7 @@ internal class TranslationRuntimeFactory(context: Context) {
             .writeTimeout(60, TimeUnit.SECONDS)
             .build()
         val engine = TranslationEngine(
-            MODELS = models,
+            modelsProvider = ::models,
             DELAY_MS = 3000L,
             GAYA = style,
             apiKeys = keys,
@@ -111,7 +114,7 @@ internal class TranslationRuntimeFactory(context: Context) {
             onLog = onLog,
             onProgress = onProgress,
             onComplete = onComplete,
-            modelName = { models.first() },
+            modelName = { models().firstOrNull() ?: "model Gemini tidak dikonfigurasi" },
             faceWidth = faceWidth,
             plainWidth = plainWidth,
             batchSize = 10,
