@@ -96,16 +96,10 @@ internal class ProjectStorage(
     fun writeTextFile(folder: DocumentFile?, name: String, content: String): Boolean {
         if (folder == null) return false
         return try {
-            val file = folder.findFile(name) ?: folder.createFile("text/plain", name) ?: return false
-            val bytes = content.toByteArray(Charsets.UTF_8)
-            val written = resolver.openOutputStream(file.uri, "wt")?.use { out ->
-                out.write(bytes)
-                out.flush()
-                true
-            } ?: false
-            if (!written) return false
-            val verified = readLimited(file)
-            verified != null && verified.contentEquals(bytes)
+            // Gunakan staging + read-back + backup agar kegagalan tulis tidak
+            // mengosongkan cache/progres yang sebelumnya masih valid.
+            writeVerifiedReplace(folder, name, content.toByteArray(Charsets.UTF_8))
+            true
         } catch (e: Exception) {
             diagnostic("[FILE] Gagal menulis/verifikasi $name: ${e.message}")
             false
