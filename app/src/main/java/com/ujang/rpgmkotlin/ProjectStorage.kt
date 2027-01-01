@@ -67,6 +67,94 @@ internal class ProjectStorage(
         }
     }
 
+
+    /**
+     * Replace a JSON/output file with a verified staged copy. Keeps the previous
+     * file as a backup until the new bytes have been read back successfully.
+     */
+    fun writeVerifiedReplace(folder: DocumentFile, name: String, bytes: ByteArray) {
+        if (bytes.size > maxTextBytes) {
+            throw IllegalStateException("Hasil $name melebihi batas aman 32 MB; file lama tidak diubah.")
+        }
+        val existing = folder.findFile(name)
+        val suffix = System.currentTimeMillis().toString() + "_" + (0..9999).random().toString()
+        val tempName = "$name.tmp_$suffix"
+        val backupName = "$name.bak_$suffix"
+        val temp = folder.createFile("application/octet-stream", tempName)
+            ?: throw IllegalStateException("Tidak dapat membuat file sementara untuk $name.")
+        var backup: DocumentFile? = null
+        try {
+            resolver.openOutputStream(temp.uri, "wt")?.use { it.write(bytes) }
+                ?: throw IllegalStateException("Tidak dapat menulis file sementara $name.")
+            val stagedFile = folder.findFile(tempName)
+                ?: throw IllegalStateException("File sementara $name tidak ditemukan untuk verifikasi.")
+            val staged = readLimited(stagedFile)
+            if (staged == null || !staged.contentEquals(bytes)) {
+                throw IllegalStateException("Verifikasi file sementara gagal: $name.")
+            }
+            if (existing != null) {
+                if (!existing.renameTo(backupName)) {
+                    throw IllegalStateException("Tidak dapat mengamankan file lama $name; file lama tetap dipertahankan.")
+                }
+                backup = folder.findFile(backupName)
+                    ?: throw IllegalStateException("File lama $name sudah diamankan tetapi backup tidak ditemukan.")
+            }
+            if (!temp.renameTo(name)) {
+                backup?.renameTo(name)
+                throw IllegalStateException("Tidak dapat memasang file baru $name.")
+            }
+            val installed = folder.findFile(name)
+                ?: throw IllegalStateException("File hasil tidak ditemukan setelah pemasangan: $name.")
+            val verified = readLimited(installed)
+            if (verified == null || !verified.contentEquals(bytes)) {
+                installed.delete()
+                if (backup != null && !backup.renameTo(name)) {
+                    throw IllegalStateException("Verifikasi $name gagal dan pemulihan backup juga gagal.")
+                }
+                throw IllegalStateException("Verifikasi hasil gagal: $name; file lama dipulihkan bila tersedia.")
+            }
+            backup?.delete()
+        } catch (e: Exception) {
+            if (folder.findFile(name) == null && backup != null) backup.renameTo(name)
+            throw e
+        } finally {
+            folder.findFile(tempName)?.delete()
+        }
+    }
+
+    /**
+     * Persist a small checkpoint index in-place and restore the previous value
+     * if the provider reports a failed write or read-back verification.
+     */
+    fun writeCheckpointIndex(folder: DocumentFile, name: String, value: String): Boolean {
+        val existing = folder.findFile(name)
+        val target = existing ?: try {
+            folder.createFile("text/plain", name)
+        } catch (_: Exception) { null } ?: return false
+        val previous = if (existing != null) readLimited(existing)?.toString(Charsets.UTF_8) else null
+        val bytes = value.toByteArray(Charsets.UTF_8)
+        return try {
+            resolver.openOutputStream(target.uri, "wt")?.use { stream ->
+                stream.write(bytes)
+                stream.flush()
+            } ?: return false
+            val installed = folder.findFile(name) ?: target
+            val actual = readLimited(installed)
+            if (actual != null && actual.contentEquals(bytes)) true
+            else {
+                if (previous != null) runCatching {
+                    resolver.openOutputStream(target.uri, "wt")?.use { it.write(previous.toByteArray(Charsets.UTF_8)); it.flush() }
+                }
+                false
+            }
+        } catch (_: Exception) {
+            if (previous != null) runCatching {
+                resolver.openOutputStream(target.uri, "wt")?.use { it.write(previous.toByteArray(Charsets.UTF_8)); it.flush() }
+            }
+            false
+        }
+    }
+
     private fun diagnostic(message: String) {
         runCatching {
             synchronized(ProjectStorage::class.java) {
