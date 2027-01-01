@@ -25,6 +25,30 @@ internal class ProjectStorage(
 
     fun findFile(name: String): DocumentFile? = root()?.findFile(name)
 
+    /** Resolve RPG Maker folders in both project-root and www layouts. */
+    fun gameFolder(name: String): DocumentFile? {
+        val projectRoot = root() ?: return null
+        return projectRoot.findFile("www")?.findFile(name) ?: projectRoot.findFile(name)
+    }
+
+    /** Read a SAF document with the same 32 MB safety limit used by project files. */
+    fun readText(file: DocumentFile): String? {
+        if (file.length() > maxTextBytes.toLong()) {
+            diagnostic("[FILE] ${file.name} terlalu besar untuk dibaca (maksimal 32 MB).")
+            return null
+        }
+        return try {
+            val bytes = readLimited(file) ?: run {
+                diagnostic("[FILE] ${file.name} tidak terbaca atau melebihi batas 32 MB.")
+                return null
+            }
+            String(bytes, Charsets.UTF_8)
+        } catch (e: Exception) {
+            diagnostic("[FILE] Gagal membaca ${file.name}: ${e.message}")
+            null
+        }
+    }
+
     fun findOrCreateFolder(name: String): DocumentFile? {
         val projectRoot = root() ?: return null
         return projectRoot.findFile(name) ?: projectRoot.createDirectory(name)
