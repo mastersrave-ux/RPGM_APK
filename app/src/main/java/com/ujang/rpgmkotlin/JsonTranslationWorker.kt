@@ -85,7 +85,7 @@ internal class JsonTranslationWorker(
                 continue
             }
 
-            val targets = collector.collect(name, data, faceWidth, plainWidth, ::wrapText)
+            var targets = collector.collect(name, data, faceWidth, plainWidth, ::wrapText)
             val failedTexts = mutableListOf<String>()
             if (targets.isEmpty()) {
                 writeJson(outputFolder, name, data)
@@ -140,7 +140,17 @@ internal class JsonTranslationWorker(
                 }
                 contextHistory.addAll(translated.filter { it.isNotBlank() })
                 while (contextHistory.size > contextLimit) contextHistory.removeAt(0)
-                index = end
+
+                // Pembungkusan dialog code 401 dapat menambahkan perintah baru.
+                // Hitung ulang target setelah mutasi agar indeks checkpoint ikut
+                // bergeser melewati baris baru yang sudah diterjemahkan.
+                val previousTargetCount = targets.size
+                targets = collector.collect(name, data, faceWidth, plainWidth, ::wrapText)
+                val addedTargets = (targets.size - previousTargetCount).coerceAtLeast(0)
+                index = end + addedTargets
+                if (addedTargets > 0) {
+                    onLog("[CHECKPOINT] $name: posisi disesuaikan +$addedTargets karena baris dialog baru.")
+                }
 
                 writeJson(checkpointFolder, name, data)
                 val savedCheckpoint = checkpointFolder.findFile(name)
