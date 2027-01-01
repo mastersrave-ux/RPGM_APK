@@ -2038,6 +2038,55 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private data class HasilCariTeks(val file: DocumentFile, val path: String, val baris: Int, val cuplikan: String)
+
+    private fun jalurRelatifProyek(file: DocumentFile, root: DocumentFile): String {
+        val bagian = mutableListOf<String>()
+        var current: DocumentFile? = file
+        var langkah = 0
+        while (current != null && langkah++ < 64) {
+            if (current.uri == root.uri) return bagian.asReversed().joinToString("/")
+            bagian.add(current.name ?: "(nama tidak diketahui)")
+            current = current.parentFile
+        }
+        return bagian.asReversed().joinToString("/")
+    }
+
+    private fun tampilkanHasilCari(hasil: List<HasilCariTeks>) {
+        if (hasil.isEmpty()) return
+        val labels = hasil.map { "\${it.path} • baris \${it.baris}\n\${it.cuplikan}" }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("Hasil pencarian (\${hasil.size})")
+            .setItems(labels) { _, which ->
+                val item = hasil[which]
+                AlertDialog.Builder(this)
+                    .setTitle("Lokasi teks ditemukan")
+                    .setMessage("File: \${item.path}\nBaris: \${item.baris}\n\n\${item.cuplikan}")
+                    .setNegativeButton("Tutup", null)
+                    .setPositiveButton("Buka file") { _, _ ->
+                        try {
+                            val mime = when (item.file.name?.substringAfterLast('.', "")?.lowercase()) {
+                                "json" -> "application/json"
+                                "js" -> "text/javascript"
+                                "csv" -> "text/csv"
+                                "html" -> "text/html"
+                                else -> "text/plain"
+                            }
+                            val intent = Intent(Intent.ACTION_VIEW).apply {
+                                setDataAndType(item.file.uri, mime)
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            }
+                            startActivity(Intent.createChooser(intent, "Buka file dengan"))
+                        } catch (e: Exception) {
+                            Toast.makeText(this, "Tidak ada aplikasi yang dapat membuka file ini: \${e.message}", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                    .show()
+            }
+            .setPositiveButton("Tutup", null)
+            .show()
+    }
+
     private fun dialogCariTeks() {
         if (projectUri == null) {
             Toast.makeText(this, "Pilih folder proyek terlebih dahulu", Toast.LENGTH_SHORT).show()
@@ -2079,7 +2128,7 @@ class MainActivity : AppCompatActivity() {
                     if (daftarMungkinTerbatas) {
                         log("[CARI] Batas aman 15.000 file tercapai; sebagian file mungkin tidak masuk pencarian.")
                     }
-                    val hasil = mutableListOf<String>()
+                    val hasil = mutableListOf<HasilCariTeks>()
                     val contohLewati = mutableListOf<String>()
                     val contohError = mutableListOf<String>()
                     var jumlahLewati = 0
@@ -2114,7 +2163,7 @@ class MainActivity : AppCompatActivity() {
                                 currentCoroutineContext().ensureActive()
                                 if (stopFlag) break
                                 if (line.contains(query, ignoreCase = true) && hasil.size < 5000) {
-                                    hasil.add("$name | baris ${lineIndex + 1} | ${line.trim().take(160)}")
+                                    hasil.add(HasilCariTeks(file, jalurRelatifProyek(file, root), lineIndex + 1, line.trim().replace(Regex("\\s+"), " ").take(200)))
                                 }
                             }
                         } catch (e: CancellationException) {
@@ -2143,7 +2192,9 @@ class MainActivity : AppCompatActivity() {
                     val infoBatas = if (daftarMungkinTerbatas) "\nPERINGATAN: Batas 15.000 file tercapai; hasil mungkin belum mencakup seluruh proyek." else ""
                     val infoHasil = if (hasil.size >= 5000) "\nPERINGATAN: Hasil dibatasi maksimal 5.000 temuan." else ""
                     val laporan = "Kata kunci: $query\nStatus: $status\nJumlah file: ${files.size}\nJumlah temuan: ${hasil.size}" +
-                        infoBatas + infoHasil + ringkasanLewati + ringkasanError + "\n\n" + hasil.joinToString("\n")
+                        infoBatas + infoHasil + ringkasanLewati + ringkasanError + "\n\n" +
+                        hasil.joinToString("\n") { "\${it.path} | baris \${it.baris} | \${it.cuplikan}" }
+
                     val reportBytes = laporan.toByteArray(Charsets.UTF_8)
                     if (reportBytes.size > 8 * 1024 * 1024) {
                         throw IllegalStateException("Laporan pencarian melebihi batas aman 8 MB; hasil belum ditulis.")
@@ -2162,10 +2213,12 @@ class MainActivity : AppCompatActivity() {
                     } else {
                         throw IllegalStateException("Gagal membuat hasil_pencarian.txt")
                     }
-                    hasil.size to stopFlag
+                    hasil.toList() to stopFlag
                 }
-                val jumlah = hasilPencarian.first
+                val daftarHasil = hasilPencarian.first
+                val jumlah = daftarHasil.size
                 val dihentikan = hasilPencarian.second
+                tampilkanHasilCari(daftarHasil)
                 if (dihentikan) {
                     log("[CARI] Dihentikan. $jumlah temuan parsial. hasil_pencarian.txt berhasil disimpan dan diverifikasi.")
                     statusText.text = "Pencarian dihentikan • $jumlah temuan"
