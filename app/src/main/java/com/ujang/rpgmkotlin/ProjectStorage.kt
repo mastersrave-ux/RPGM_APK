@@ -135,8 +135,13 @@ internal class ProjectStorage(
                 if (!existing.renameTo(backupName)) {
                     throw IllegalStateException("Tidak dapat mengamankan file lama $name; file lama tetap dipertahankan.")
                 }
-                backup = folder.findFile(backupName)
-                    ?: throw IllegalStateException("File lama $name sudah diamankan tetapi backup tidak ditemukan.")
+                // Simpan referensi DocumentFile sebelum mencari ulang berdasarkan nama.
+                // Jika provider SAF gagal mengindeks ulang nama backup, referensi ini
+                // tetap dapat dipakai untuk mencoba memulihkan file lama.
+                backup = existing
+                if (folder.findFile(backupName) == null) {
+                    throw IllegalStateException("File lama $name sudah diamankan tetapi backup tidak ditemukan; pemulihan akan dicoba.")
+                }
             }
             if (!temp.renameTo(name)) {
                 backup?.renameTo(name)
