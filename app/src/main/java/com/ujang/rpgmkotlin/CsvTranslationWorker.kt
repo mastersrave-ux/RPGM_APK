@@ -34,6 +34,8 @@ internal class CsvTranslationWorker(
                 .filter { it.isNotBlank() && RPGM_CODE_PATTERN.replace(it, "").isNotBlank() }
                 .distinct()
 
+            // Pulihkan cache lama jika proses sebelumnya mati saat pergantian file SAF.
+            storage.recoverBackup(root, "cache_csv_android.json")
             val cache = mutableMapOf<String, String>()
             storage.readTextFile("cache_csv_android.json")?.let { saved ->
                 try {
