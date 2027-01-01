@@ -180,7 +180,7 @@ internal class TranslationEngine(
                 } else if (modelIndex + 1 < models.size) {
                     modelIndex++
                     keyIndex = 0
-                    log("[MODEL] Beralih ke ${MODELS[modelIndex]}")
+                    log("[MODEL] Beralih ke ${modelsProvider[modelIndex]}")
                 } else {
                     break
                 }
