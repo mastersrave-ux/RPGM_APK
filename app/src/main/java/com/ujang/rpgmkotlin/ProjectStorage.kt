@@ -117,16 +117,47 @@ internal class ProjectStorage(
         val backups = folder.listFiles()
             .filter { it.name?.startsWith("$name.bak_") == true }
             .sortedByDescending { it.name.orEmpty() }
+        if (backups.isEmpty()) return
+
+        var lastFailure: String? = null
         for (backup in backups) {
             val backupName = backup.name ?: continue
-            if (!backup.renameTo(name)) continue
+            // Validasi isi sebelum rename agar backup rusak tidak berubah nama
+            // menjadi file aktif dan menutupi kesempatan mencoba backup yang lebih lama.
+            val backupBytes = try {
+                readLimited(backup)
+            } catch (e: Exception) {
+                null
+            }
+            if (backupBytes == null) {
+                lastFailure = "Backup $backupName tidak dapat dibaca atau melebihi batas 32 MB."
+                diagnostic("[RECOVERY] $lastFailure Mencoba backup yang lebih lama.")
+                continue
+            }
+            if (!backup.renameTo(name)) {
+                lastFailure = "Backup $backupName gagal dipulihkan (rename ditolak provider SAF)."
+                diagnostic("[RECOVERY] $lastFailure Mencoba backup yang lebih lama.")
+                continue
+            }
             val restored = folder.findFile(name)
-            if (restored != null && readLimited(restored) != null) {
+            val restoredBytes = try {
+                restored?.let { readLimited(it) }
+            } catch (e: Exception) {
+                null
+            }
+            if (restoredBytes != null && restoredBytes.contentEquals(backupBytes)) {
                 diagnostic("[RECOVERY] Backup $backupName dipulihkan menjadi $name.")
                 return
             }
-            throw IllegalStateException("Backup $backupName sudah dicoba dipulihkan tetapi tidak dapat diverifikasi. File tidak akan ditimpa.")
+            // Jika verifikasi pasca-rename gagal, pertahankan file itu sebagai backup
+            // dan jangan menganggap target valid. Coba backup lebih lama jika ada.
+            restored?.renameTo(backupName)
+            lastFailure = "Verifikasi pemulihan backup $backupName gagal."
+            diagnostic("[RECOVERY] $lastFailure Mencoba backup yang lebih lama.")
         }
+        throw IllegalStateException(
+            "Tidak ada backup valid untuk $name. $lastFailure File asli tidak akan dibuat ulang atau ditimpa."
+        )
     }
 
     /**
