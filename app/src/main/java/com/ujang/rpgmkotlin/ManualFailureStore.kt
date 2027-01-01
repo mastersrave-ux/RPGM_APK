@@ -20,23 +20,27 @@ internal class ManualFailureStore(
 
         val known = mutableSetOf<Pair<String, String>>()
         var activeFilename: String? = null
-        var activeAsli: String? = null
+        var activeAsliLines: MutableList<String>? = null
         current.lineSequence().forEach { line ->
             when {
                 line.startsWith("### ") && "|" in line -> {
                     activeFilename = line.substringAfter("|").trim()
-                    activeAsli = null
+                    activeAsliLines = null
                 }
                 line.startsWith("ASLI:") -> {
-                    activeAsli = line.removePrefix("ASLI:").trim()
+                    activeAsliLines = mutableListOf(line.removePrefix("ASLI:").trimEnd())
                 }
                 line.startsWith("ARTI:") -> {
                     val entryFilename = activeFilename
-                    val source = activeAsli
-                    if (entryFilename != null && source != null) {
+                    val source = activeAsliLines?.joinToString("\n")?.trim()
+                    if (entryFilename != null && !source.isNullOrBlank()) {
                         known.add(entryFilename to source)
                     }
-                    activeAsli = null
+                    activeAsliLines = null
+                }
+                activeAsliLines != null -> {
+                    // ASLI dapat berisi beberapa baris; kumpulkan sampai penanda ARTI.
+                    activeAsliLines!!.add(line)
                 }
             }
         }
