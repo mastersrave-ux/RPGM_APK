@@ -166,7 +166,7 @@ internal class TranslationRuntimeFactory(context: Context) {
             .writeTimeout(60, TimeUnit.SECONDS)
             .build()
         val engine = TranslationEngine(
-            modelsProvider = ::models
+            modelsProvider = ::models,
             DELAY_MS = 3000L,
             GAYA = style,
             apiKeys = keys,
