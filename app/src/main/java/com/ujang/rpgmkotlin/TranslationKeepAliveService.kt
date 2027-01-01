@@ -138,7 +138,7 @@ class TranslationKeepAliveService : Service() {
 
     private fun startCsvTranslation() {
         if (translationJob?.isActive == true) {
-            updateNotification("Penerjemahan \${activeTaskLabel} masih berjalan.")
+            updateNotification("Penerjemahan ${activeTaskLabel} masih berjalan.")
             return
         }
         runtimeState.stopRequested = false
@@ -165,8 +165,8 @@ class TranslationKeepAliveService : Service() {
             } catch (e: Exception) {
                 val detail = e.message ?: e.javaClass.simpleName
                 appendDiagnostic("[ERROR] $detail")
-                appendDiagnostic("[ERROR] Tipe exception: \${e.javaClass.name}")
-                appendDiagnostic("[ERROR] Stack trace: \${e.stackTraceToString()}")
+                appendDiagnostic("[ERROR] Tipe exception: ${e.javaClass.name}")
+                appendDiagnostic("[ERROR] Stack trace: ${e.stackTraceToString()}")
                 publishEvent(EXTRA_LOG to "[ERROR] $detail", EXTRA_ERROR to detail)
                 updateNotification("Terjemahan CSV gagal: $detail")
             } finally {
