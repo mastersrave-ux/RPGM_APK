@@ -57,6 +57,11 @@ internal class JsonTranslationWorker(
             if (stopRequested()) break
             val name = file.name ?: continue
             onProgress(fileIndex + 1, files.size, "File: $name")
+            // Pulihkan backup SAF yang mungkin tertinggal jika proses mati
+            // di antara pengamanan file lama dan pemasangan file baru.
+            storage.recoverBackup(outputFolder, name)
+            storage.recoverBackup(checkpointFolder, name)
+            storage.recoverBackup(checkpointFolder, "$name.state")
             if (outputFolder.findFile(name) != null) {
                 onLog("[LEWATI] $name (sudah ada di hasil)")
                 continue
