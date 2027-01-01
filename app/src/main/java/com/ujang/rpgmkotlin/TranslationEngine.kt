@@ -17,7 +17,7 @@ import java.net.UnknownHostException
  * State kamus/konteks/key dibagikan dari pemilik proyek agar perilaku lama tetap sama.
  */
 internal class TranslationEngine(
-    private val MODELS: List<String>,
+    private val modelsProvider: () -> List<String>,
     private val DELAY_MS: Long,
     private val GAYA: String,
     private val apiKeys: MutableList<String>,
@@ -44,11 +44,14 @@ internal class TranslationEngine(
         return withContext(Dispatchers.IO) {
             var transientRetries = 0
             var keyAttempts = 0
-            val maxKeyAttempts = apiKeys.size * MODELS.size
+            val models = modelsProvider().map { it.trim().removePrefix("models/") }.filter { it.isNotBlank() }.distinct()
+            if (models.isEmpty()) return@withContext null
+            modelIndex = modelIndex.coerceIn(0, models.lastIndex)
+            val maxKeyAttempts = apiKeys.size * models.size
 
             while (keyAttempts < maxKeyAttempts) {
                 currentCoroutineContext().ensureActive()
-                val model = MODELS[modelIndex]
+                val model = models[modelIndex]
                 val key = apiKeys[keyIndex]
                 val bodyJson = JSONObject().apply {
                     put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(JSONObject().put("text", prompt)))))
@@ -174,7 +177,7 @@ internal class TranslationEngine(
                 keyAttempts++
                 if (keyIndex + 1 < apiKeys.size) {
                     keyIndex++
-                } else if (modelIndex + 1 < MODELS.size) {
+                } else if (modelIndex + 1 < models.size) {
                     modelIndex++
                     keyIndex = 0
                     log("[MODEL] Beralih ke ${MODELS[modelIndex]}")
