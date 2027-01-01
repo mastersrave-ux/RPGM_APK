@@ -1183,113 +1183,14 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun writeJsonToHasil(folder: DocumentFile, name: String, data: JsonElement) {
-        val bytes = gson.toJson(data).toByteArray(Charsets.UTF_8)
-        if (bytes.size > 32 * 1024 * 1024) {
-            throw IllegalStateException("Hasil JSON $name melebihi batas aman 32 MB; file lama tidak diubah.")
-        }
-        val existing = folder.findFile(name)
-        val suffix = System.currentTimeMillis().toString() + "_" + (0..9999).random().toString()
-        val tempName = "$name.tmp_$suffix"
-        val backupName = "$name.bak_$suffix"
-        val temp = folder.createFile("application/octet-stream", tempName)
-            ?: throw IllegalStateException("Tidak dapat membuat file sementara untuk $name.")
-        var backup: DocumentFile? = null
-        try {
-            contentResolver.openOutputStream(temp.uri, "wt")?.use { it.write(bytes) }
-                ?: throw IllegalStateException("Tidak dapat menulis file sementara $name.")
-            val stagedFile = folder.findFile(tempName)
-                ?: throw IllegalStateException("File sementara $name tidak ditemukan untuk verifikasi.")
-            val staged = bacaByteTerbatas(stagedFile, 32 * 1024 * 1024)
-            if (staged == null || !staged.contentEquals(bytes)) {
-                throw IllegalStateException("Verifikasi file sementara gagal: $name.")
-            }
-
-            if (existing != null) {
-                if (!existing.renameTo(backupName)) {
-                    throw IllegalStateException("Tidak dapat mengamankan file lama $name; file lama tetap dipertahankan.")
-                }
-                backup = folder.findFile(backupName)
-                    ?: throw IllegalStateException("File lama $name sudah diamankan tetapi backup tidak ditemukan.")
-            }
-
-            if (!temp.renameTo(name)) {
-                backup?.renameTo(name)
-                throw IllegalStateException("Tidak dapat memasang file JSON baru $name.")
-            }
-            val installed = folder.findFile(name)
-                ?: throw IllegalStateException("File JSON hasil tidak ditemukan setelah pemasangan: $name.")
-            val verified = bacaByteTerbatas(installed, 32 * 1024 * 1024)
-            if (verified == null || !verified.contentEquals(bytes)) {
-                installed.delete()
-                if (backup != null && !backup.renameTo(name)) {
-                    throw IllegalStateException("Verifikasi $name gagal dan pemulihan backup juga gagal.")
-                }
-                throw IllegalStateException("Verifikasi hasil JSON gagal: $name; file lama dipulihkan bila tersedia.")
-            }
-            backup?.delete()
-        } catch (e: Exception) {
-            if (folder.findFile(name) == null && backup != null) {
-                backup.renameTo(name)
-            }
-            throw e
-        } finally {
-            folder.findFile(tempName)?.delete()
-        }
+        projectStorage.writeVerifiedReplace(folder, name, gson.toJson(data).toByteArray(Charsets.UTF_8))
     }
 
     private fun tulisTeksCheckpointAman(folder: DocumentFile, name: String, value: String): Boolean {
-        // Indeks checkpoint hanya berupa angka. Hindari rename/move SAF yang
-        // tidak didukung oleh sebagian penyedia dokumen Android.
-        val existing = folder.findFile(name)
-        val target = existing ?: try {
-            folder.createFile("text/plain", name)
-        } catch (e: Exception) {
-            log("[CHECKPOINT] Tidak dapat membuat $name: ${e.message ?: e.javaClass.simpleName}")
-            null
-        } ?: run {
-            log("[CHECKPOINT] Provider penyimpanan tidak dapat membuat file $name.")
-            return false
-        }
-
-        val previous = if (existing != null) bacaFile(existing) else null
-        val bytes = value.toByteArray(Charsets.UTF_8)
-        return try {
-            val output = contentResolver.openOutputStream(target.uri, "wt")
-            if (output == null) {
-                log("[CHECKPOINT] OutputStream untuk $name bernilai null.")
-                return false
-            }
-            output.use { stream ->
-                stream.write(bytes)
-                stream.flush()
-            }
-            val installed = folder.findFile(name) ?: target
-            val actual = bacaFile(installed)
-            if (actual == value) {
-                log("[CHECKPOINT] Indeks $name tersimpan dan terverifikasi: $value.")
-                true
-            } else {
-                log("[CHECKPOINT] Verifikasi $name tidak cocok. Diharapkan '$value', terbaca '${actual ?: "TIDAK TERBACA"}'.")
-                if (previous != null) {
-                    try {
-                        contentResolver.openOutputStream(target.uri, "wt")?.use { it.write(previous.toByteArray(Charsets.UTF_8)); it.flush() }
-                    } catch (restore: Exception) {
-                        log("[CHECKPOINT] Pemulihan indeks lama gagal: ${restore.message ?: restore.javaClass.simpleName}")
-                    }
-                }
-                false
-            }
-        } catch (e: Exception) {
-            log("[CHECKPOINT] Gagal menulis $name secara langsung: ${e.message ?: e.javaClass.simpleName}")
-            if (previous != null) {
-                try {
-                    contentResolver.openOutputStream(target.uri, "wt")?.use { it.write(previous.toByteArray(Charsets.UTF_8)); it.flush() }
-                } catch (restore: Exception) {
-                    log("[CHECKPOINT] Pemulihan indeks lama gagal: ${restore.message ?: restore.javaClass.simpleName}")
-                }
-            }
-            false
-        }
+        val saved = projectStorage.writeCheckpointIndex(folder, name, value)
+        if (saved) log("[CHECKPOINT] Indeks $name tersimpan dan terverifikasi: $value.")
+        else log("[CHECKPOINT] Gagal menyimpan atau memverifikasi indeks $name; checkpoint sebelumnya dipertahankan bila memungkinkan.")
+        return saved
     }
 
     // ===================== RAPIKAN =====================
