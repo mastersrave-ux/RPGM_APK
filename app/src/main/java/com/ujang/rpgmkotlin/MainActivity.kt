@@ -477,11 +477,7 @@ class MainActivity : AppCompatActivity() {
 
     // ===================== HELPER FILE (SAF) =====================
     private val projectStorage by lazy {
-        ProjectStorage(
-            context = applicationContext,
-            rootUri = { projectUri },
-            logger = ::log
-        )
+        ProjectStorage(context = applicationContext)
     }
 
     private fun getProjectRoot(): DocumentFile? = projectStorage.root()
