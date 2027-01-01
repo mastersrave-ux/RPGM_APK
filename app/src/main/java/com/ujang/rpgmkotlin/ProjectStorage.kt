@@ -108,6 +108,28 @@ internal class ProjectStorage(
 
 
     /**
+     * Recover the newest SAF backup when a previous process died after moving
+     * the original file aside but before installing the staged replacement.
+     * A failed recovery is surfaced instead of silently starting from an empty file.
+     */
+    fun recoverBackup(folder: DocumentFile, name: String) {
+        if (folder.findFile(name) != null) return
+        val backups = folder.listFiles()
+            .filter { it.name?.startsWith("$name.bak_") == true }
+            .sortedByDescending { it.name.orEmpty() }
+        for (backup in backups) {
+            val backupName = backup.name ?: continue
+            if (!backup.renameTo(name)) continue
+            val restored = folder.findFile(name)
+            if (restored != null && readLimited(restored) != null) {
+                diagnostic("[RECOVERY] Backup $backupName dipulihkan menjadi $name.")
+                return
+            }
+            throw IllegalStateException("Backup $backupName sudah dicoba dipulihkan tetapi tidak dapat diverifikasi. File tidak akan ditimpa.")
+        }
+    }
+
+    /**
      * Replace a JSON/output file with a verified staged copy. Keeps the previous
      * file as a backup until the new bytes have been read back successfully.
      */
@@ -115,6 +137,7 @@ internal class ProjectStorage(
         if (bytes.size > maxTextBytes) {
             throw IllegalStateException("Hasil $name melebihi batas aman 32 MB; file lama tidak diubah.")
         }
+        recoverBackup(folder, name)
         val existing = folder.findFile(name)
         val suffix = System.currentTimeMillis().toString() + "_" + (0..9999).random().toString()
         val tempName = "$name.tmp_$suffix"
