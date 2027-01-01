@@ -1194,20 +1194,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun bacaFile(file: DocumentFile, logErrors: Boolean = true): String? {
-        return try {
-            if (file.length() > 32L * 1024L * 1024L) {
-                if (logErrors) log("[!] ${file.name} terlalu besar untuk dibaca (maksimal 32 MB).")
-                return null
-            }
-            val bytes = bacaByteTerbatas(file, 32 * 1024 * 1024) ?: run {
-                if (logErrors) log("[!] ${file.name} tidak terbaca atau melebihi batas 32 MB.")
-                return null
-            }
-            String(bytes, Charsets.UTF_8)
-        } catch (e: Exception) {
-            if (logErrors) log("[!] Gagal membaca ${file.name}: ${e.message}")
-            null
+        val content = projectStorage.readText(file)
+        if (content == null && logErrors) {
+            log("[!] Gagal membaca ${file.name ?: "file"} atau ukuran melebihi batas 32 MB.")
         }
+        return content
     }
 
     private fun simpanLaporan(nama: String, isi: String) {
@@ -1716,10 +1707,7 @@ class MainActivity : AppCompatActivity() {
     private val polaMisiAndroid = Regex("""(setNextMission\(\s*)(["'])((?:\\.|(?!\2).)*)\2""")
     private val polaPilihanNaskah = Regex("""(?<= )([^ =]+=)([^ /\r]+)(?=/)""")
 
-    private fun gameFolder(name: String): DocumentFile? {
-        val root = getProjectRoot() ?: return null
-        return root.findFile("www")?.findFile(name) ?: root.findFile(name)
-    }
+    private fun gameFolder(name: String): DocumentFile? = projectStorage.gameFolder(name)
 
     private fun getScenarioKey(files: List<DocumentFile>): Int? {
         val config = files.firstOrNull { it.name == "plugins.js" } ?: return null
