@@ -117,7 +117,14 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnPasang: Button
     private lateinit var btnStop: Button
     @Volatile private var isRunning = false
-    @Volatile private var stopFlag = false
+    // Flag bersama agar tombol notifikasi dapat meminta proses aktif berhenti aman.
+    private var stopFlag: Boolean
+        get() = getSharedPreferences("translation_runtime", MODE_PRIVATE)
+            .getBoolean("stop_requested", false)
+        set(value) {
+            getSharedPreferences("translation_runtime", MODE_PRIVATE)
+                .edit().putBoolean("stop_requested", value).apply()
+        }
 
     // ===================== SAF =====================
     private val openTreeLauncher = registerForActivityResult(
