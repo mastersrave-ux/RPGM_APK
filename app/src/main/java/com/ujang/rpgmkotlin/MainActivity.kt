@@ -2415,54 +2415,12 @@ class MainActivity : AppCompatActivity() {
     }
 
 
-    private fun catatManualGagal(filename: String, texts: List<String>): Boolean {
-        val manualFile = findFile("manual.txt")
-        val current = if (manualFile != null) {
-            readTextFile("manual.txt") ?: run {
-                log("[MANUAL ERROR] manual.txt sudah ada tetapi tidak dapat dibaca; file tidak akan ditimpa.")
-                return false
-            }
-        } else ""
-        // Duplikat harus diperiksa per nama file + teks ASLI, bukan teks saja.
-        // Teks identik pada Map070.json dan CommonEvents.json adalah entri berbeda.
-        val known = mutableSetOf<Pair<String, String>>()
-        var activeFilename: String? = null
-        var activeAsli: String? = null
-        current.lines().forEach { line ->
-            when {
-                line.startsWith("### ") && "|" in line -> {
-                    activeFilename = line.substringAfter("|").trim()
-                    activeAsli = null
-                }
-                line.startsWith("ASLI:") -> {
-                    activeAsli = line.removePrefix("ASLI:").trim()
-                }
-                line.startsWith("ARTI:") -> {
-                    val filenameInEntry = activeFilename
-                    val sourceInEntry = activeAsli
-                    if (filenameInEntry != null && sourceInEntry != null) {
-                        known.add(filenameInEntry to sourceInEntry)
-                    }
-                    activeAsli = null
-                }
-            }
-        }
-        val pending = texts.distinct().filter {
-            it.isNotBlank() && (filename to it.trim()) !in known
-        }
-        if (pending.isEmpty()) return true
-        val start = current.lines().count { it.startsWith("### ") } + 1
-        val extra = pending.mapIndexed { index, text ->
-            "### ${start + index} | $filename\nASLI: $text\nARTI: \n"
-        }.joinToString("\n")
-        val saved = tulisTeksRoot("manual.txt", current.trimEnd() + if (current.isBlank()) extra else "\n\n" + extra)
-        if (saved) {
-            log("[MANUAL] ${pending.size} teks gagal berhasil ditambahkan dan diverifikasi di manual.txt")
-        } else {
-            log("[MANUAL ERROR] Gagal menyimpan teks ke manual.txt; periksa izin dan ruang penyimpanan.")
-        }
-        return saved
+    private val manualFailureStore by lazy {
+        ManualFailureStore(projectStorage) { message -> log(message) }
     }
+
+    private fun catatManualGagal(filename: String, texts: List<String>): Boolean =
+        manualFailureStore.append(filename, texts)
 
     private fun tulisTeksRoot(name: String, content: String): Boolean {
         val root = getProjectRoot() ?: return false
