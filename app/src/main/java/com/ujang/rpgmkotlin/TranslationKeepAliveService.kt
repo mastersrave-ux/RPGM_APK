@@ -97,8 +97,13 @@ class TranslationKeepAliveService : Service() {
         runtimeState.stopRequested = false
         runtimeState.isRunning = true
         activeTaskLabel = "JSON"
+        runtimeState.lastError = ""
+        runtimeState.lastTask = activeTaskLabel
+        runtimeState.lastStatus = "running"
         publishEvent(EXTRA_LOG to "[SERVICE] Worker JSON diambil alih oleh foreground service.")
         translationJob = serviceScope.launch {
+            var outcome = "completed"
+            var errorDetail = ""
             try {
                 val worker = TranslationRuntimeFactory(applicationContext).createJsonWorker(
                     onLog = { message ->
@@ -116,20 +121,30 @@ class TranslationKeepAliveService : Service() {
                 )
                 worker.run()
             } catch (e: CancellationException) {
+                outcome = if (runtimeState.stopRequested) "stopped" else "interrupted"
                 throw e
             } catch (e: Exception) {
+                outcome = "error"
                 val detail = e.message ?: e.javaClass.simpleName
                 appendDiagnostic("[ERROR] $detail")
                 appendDiagnostic("[ERROR] Tipe exception: ${e.javaClass.name}")
                 appendDiagnostic("[ERROR] Stack trace: ${e.stackTraceToString()}")
+                errorDetail = detail
+                runtimeState.lastError = detail
                 publishEvent(EXTRA_LOG to "[ERROR] $detail", EXTRA_ERROR to detail)
                 updateNotification("Terjemahan gagal: $detail")
             } finally {
                 runtimeState.isRunning = false
-                val stopped = runtimeState.stopRequested
-                publishEvent(EXTRA_FINISHED to true, EXTRA_STOPPED to stopped)
-                if (stopped) updateNotification("Dihentikan. Checkpoint tersimpan.")
-                else updateNotification("Proses $activeTaskLabel selesai.")
+                val stopped = runtimeState.stopRequested || outcome == "stopped"
+                val finalStatus = if (stopped) "stopped" else outcome
+                runtimeState.recordTerminal(finalStatus, activeTaskLabel, errorDetail)
+                publishEvent(EXTRA_FINISHED to true, EXTRA_STOPPED to stopped, EXTRA_ERROR to errorDetail)
+                when (finalStatus) {
+                    "stopped" -> updateNotification("Dihentikan. Checkpoint tersimpan.")
+                    "error" -> updateNotification("Terjemahan gagal: $errorDetail")
+                    "interrupted" -> updateNotification("Proses terputus. Lanjutkan dari checkpoint.")
+                    else -> updateNotification("Proses $activeTaskLabel selesai.")
+                }
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
             }
@@ -144,8 +159,13 @@ class TranslationKeepAliveService : Service() {
         runtimeState.stopRequested = false
         runtimeState.isRunning = true
         activeTaskLabel = "CSV"
+        runtimeState.lastError = ""
+        runtimeState.lastTask = activeTaskLabel
+        runtimeState.lastStatus = "running"
         publishEvent(EXTRA_LOG to "[SERVICE] Worker CSV diambil alih oleh foreground service.")
         translationJob = serviceScope.launch {
+            var outcome = "completed"
+            var errorDetail = ""
             try {
                 val worker = TranslationRuntimeFactory(applicationContext).createCsvWorker(
                     onLog = { message ->
@@ -161,20 +181,30 @@ class TranslationKeepAliveService : Service() {
                 )
                 worker.run()
             } catch (e: CancellationException) {
+                outcome = if (runtimeState.stopRequested) "stopped" else "interrupted"
                 throw e
             } catch (e: Exception) {
+                outcome = "error"
                 val detail = e.message ?: e.javaClass.simpleName
                 appendDiagnostic("[ERROR] $detail")
                 appendDiagnostic("[ERROR] Tipe exception: ${e.javaClass.name}")
                 appendDiagnostic("[ERROR] Stack trace: ${e.stackTraceToString()}")
+                errorDetail = detail
+                runtimeState.lastError = detail
                 publishEvent(EXTRA_LOG to "[ERROR] $detail", EXTRA_ERROR to detail)
                 updateNotification("Terjemahan CSV gagal: $detail")
             } finally {
                 runtimeState.isRunning = false
-                val stopped = runtimeState.stopRequested
-                publishEvent(EXTRA_FINISHED to true, EXTRA_STOPPED to stopped)
-                if (stopped) updateNotification("Dihentikan. Cache CSV tersimpan.")
-                else updateNotification("Proses CSV selesai.")
+                val stopped = runtimeState.stopRequested || outcome == "stopped"
+                val finalStatus = if (stopped) "stopped" else outcome
+                runtimeState.recordTerminal(finalStatus, activeTaskLabel, errorDetail)
+                publishEvent(EXTRA_FINISHED to true, EXTRA_STOPPED to stopped, EXTRA_ERROR to errorDetail)
+                when (finalStatus) {
+                    "stopped" -> updateNotification("Dihentikan. Cache CSV tersimpan.")
+                    "error" -> updateNotification("Terjemahan CSV gagal: $errorDetail")
+                    "interrupted" -> updateNotification("Proses CSV terputus. Lanjutkan dari cache.")
+                    else -> updateNotification("Proses CSV selesai.")
+                }
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
             }
