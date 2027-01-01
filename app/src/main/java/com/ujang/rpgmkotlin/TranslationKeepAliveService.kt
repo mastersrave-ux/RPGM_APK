@@ -194,14 +194,21 @@ class TranslationKeepAliveService : Service() {
     }
 
     private fun appendDiagnostic(message: String) {
+        val line = "${System.currentTimeMillis()} | $message\\n"
         runCatching {
             synchronized(TranslationKeepAliveService::class.java) {
                 val file = java.io.File(filesDir, "RPGM_diagnostic_log.txt")
                 FileOutputStream(file, true).use { out ->
-                    out.write(("${System.currentTimeMillis()} | $message\n").toByteArray(Charsets.UTF_8))
+                    out.write(line.toByteArray(Charsets.UTF_8))
                     out.flush()
                 }
             }
+        }
+        // Simpan juga langsung ke folder proyek agar log service tetap tersedia
+        // walaupun Activity tidak sedang terbuka. Salinan internal tetap dipertahankan.
+        runCatching {
+            val storage = ProjectStorage(applicationContext)
+            storage.appendTextFile(storage.root(), "RPGM_diagnostic_log.txt", line)
         }
     }
 
