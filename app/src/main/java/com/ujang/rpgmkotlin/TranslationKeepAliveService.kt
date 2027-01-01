@@ -57,8 +57,7 @@ class TranslationKeepAliveService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
             // Tunggu batch aktif selesai agar checkpoint tetap tersimpan.
-            getSharedPreferences(RUNTIME_PREFS, MODE_PRIVATE)
-                .edit().putBoolean(STOP_REQUESTED, true).commit()
+            TranslationRuntimeState(applicationContext).stopRequested = true
             val notification = NotificationCompat.Builder(this, CHANNEL_ID)
                 .setSmallIcon(android.R.drawable.stat_sys_download)
                 .setContentTitle("RPGM Translate")
@@ -85,7 +84,5 @@ class TranslationKeepAliveService : Service() {
         private const val NOTIFICATION_ID = 2901
         private const val REQUEST_STOP = 2902
         private const val ACTION_STOP = "com.ujang.rpgmkotlin.action.STOP_TRANSLATION"
-        private const val RUNTIME_PREFS = "translation_runtime"
-        private const val STOP_REQUESTED = "stop_requested"
     }
 }
