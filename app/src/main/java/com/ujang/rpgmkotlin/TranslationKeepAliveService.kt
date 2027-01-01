@@ -23,6 +23,7 @@ class TranslationKeepAliveService : Service() {
     private var translationJob: Job? = null
     private val runtimeState by lazy { TranslationRuntimeState(applicationContext) }
     private var wakeLock: PowerManager.WakeLock? = null
+    private var activeTaskLabel: String = "JSON"
 
     override fun onCreate() {
         super.onCreate()
@@ -68,6 +69,7 @@ class TranslationKeepAliveService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_START_JSON -> startJsonTranslation()
+            ACTION_START_CSV -> startCsvTranslation()
             ACTION_STOP -> {
                 // Tunggu batch aktif selesai agar checkpoint tetap tersimpan.
                 TranslationRuntimeState(applicationContext).stopRequested = true
@@ -94,6 +96,7 @@ class TranslationKeepAliveService : Service() {
         }
         runtimeState.stopRequested = false
         runtimeState.isRunning = true
+        activeTaskLabel = "JSON"
         publishEvent(EXTRA_LOG to "[SERVICE] Worker JSON diambil alih oleh foreground service.")
         translationJob = serviceScope.launch {
             try {
@@ -126,7 +129,52 @@ class TranslationKeepAliveService : Service() {
                 val stopped = runtimeState.stopRequested
                 publishEvent(EXTRA_FINISHED to true, EXTRA_STOPPED to stopped)
                 if (stopped) updateNotification("Dihentikan. Checkpoint tersimpan.")
-                else updateNotification("Proses JSON selesai.")
+                else updateNotification("Proses $activeTaskLabel selesai.")
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+            }
+        }
+    }
+
+    private fun startCsvTranslation() {
+        if (translationJob?.isActive == true) {
+            updateNotification("Penerjemahan \${activeTaskLabel} masih berjalan.")
+            return
+        }
+        runtimeState.stopRequested = false
+        runtimeState.isRunning = true
+        activeTaskLabel = "CSV"
+        publishEvent(EXTRA_LOG to "[SERVICE] Worker CSV diambil alih oleh foreground service.")
+        translationJob = serviceScope.launch {
+            try {
+                val worker = TranslationRuntimeFactory(applicationContext).createCsvWorker(
+                    onLog = { message ->
+                        appendDiagnostic(message)
+                        publishEvent(EXTRA_LOG to message)
+                    },
+                    onProgress = { current, total, label ->
+                        runtimeState.updateProgress(current, total, label)
+                        updateNotification(label, current, total)
+                        publishEvent(EXTRA_CURRENT to current, EXTRA_TOTAL to total, EXTRA_LABEL to label)
+                    },
+                    onComplete = { publishEvent(EXTRA_COMPLETE to true) }
+                )
+                worker.run()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val detail = e.message ?: e.javaClass.simpleName
+                appendDiagnostic("[ERROR] $detail")
+                appendDiagnostic("[ERROR] Tipe exception: \${e.javaClass.name}")
+                appendDiagnostic("[ERROR] Stack trace: \${e.stackTraceToString()}")
+                publishEvent(EXTRA_LOG to "[ERROR] $detail", EXTRA_ERROR to detail)
+                updateNotification("Terjemahan CSV gagal: $detail")
+            } finally {
+                runtimeState.isRunning = false
+                val stopped = runtimeState.stopRequested
+                publishEvent(EXTRA_FINISHED to true, EXTRA_STOPPED to stopped)
+                if (stopped) updateNotification("Dihentikan. Cache CSV tersimpan.")
+                else updateNotification("Proses CSV selesai.")
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
             }
@@ -199,6 +247,7 @@ class TranslationKeepAliveService : Service() {
         private const val REQUEST_STOP = 2902
         private const val ACTION_STOP = "com.ujang.rpgmkotlin.action.STOP_TRANSLATION"
         const val ACTION_START_JSON = "com.ujang.rpgmkotlin.action.START_JSON_TRANSLATION"
+        const val ACTION_START_CSV = "com.ujang.rpgmkotlin.action.START_CSV_TRANSLATION"
         const val ACTION_EVENT = "com.ujang.rpgmkotlin.action.TRANSLATION_EVENT"
         const val EXTRA_LOG = "event_log"
         const val EXTRA_COMPLETE = "event_complete"
