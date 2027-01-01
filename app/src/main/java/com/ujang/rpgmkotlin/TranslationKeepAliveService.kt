@@ -150,7 +150,7 @@ class TranslationKeepAliveService : Service() {
             synchronized(TranslationKeepAliveService::class.java) {
                 val file = java.io.File(filesDir, "RPGM_diagnostic_log.txt")
                 FileOutputStream(file, true).use { out ->
-                    out.write(("${System.currentTimeMillis()} | $message\\n").toByteArray(Charsets.UTF_8))
+                    out.write(("${System.currentTimeMillis()} | $message\n").toByteArray(Charsets.UTF_8))
                     out.flush()
                 }
             }
