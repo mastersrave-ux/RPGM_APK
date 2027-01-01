@@ -79,7 +79,7 @@ internal class JsonTranslationWorker(
                 onLog("[!] Gagal membaca $name")
                 continue
             }
-            if (!isJsonDepthSafe(jsonText, 128)) {
+            if (!JsonDepthValidator.isSafe(jsonText, 128)) {
                 onLog("[!] Lewati $name: struktur JSON melebihi 128 tingkat atau tidak seimbang.")
                 continue
             }
@@ -195,28 +195,6 @@ internal class JsonTranslationWorker(
 
     private fun writeJson(folder: DocumentFile, name: String, data: JsonElement) {
         storage.writeVerifiedReplace(folder, name, gson.toJson(data).toByteArray(Charsets.UTF_8))
-    }
-
-    private fun isJsonDepthSafe(raw: String, limit: Int): Boolean {
-        var depth = 0
-        var inString = false
-        var escaped = false
-        for (ch in raw) {
-            if (inString) {
-                if (escaped) escaped = false
-                else when (ch) {
-                    '\\' -> escaped = true
-                    '"' -> inString = false
-                }
-                continue
-            }
-            when (ch) {
-                '"' -> inString = true
-                '{', '[' -> { depth++; if (depth > limit) return false }
-                '}', ']' -> { depth--; if (depth < 0) return false }
-            }
-        }
-        return !inString && depth == 0
     }
 
     private val codePattern = Regex(
