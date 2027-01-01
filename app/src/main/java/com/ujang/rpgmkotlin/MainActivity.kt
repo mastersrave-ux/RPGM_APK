@@ -583,9 +583,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setProgress(current: Int, total: Int, label: String = "") {
+        // Simpan snapshot agar tahap worker berikutnya tidak bergantung pada Activity lama.
+        runtimeState.updateProgress(current, total, label)
         runOnUiThread {
             if (total > 0) {
                 progressBar.progress = (current * 100 / total).coerceIn(0, 100)
+            } else {
+                progressBar.progress = 0
             }
             statusText.text = if (label.isNotEmpty()) label else "$current / $total"
         }
