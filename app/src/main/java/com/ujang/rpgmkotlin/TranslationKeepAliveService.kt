@@ -135,8 +135,15 @@ class TranslationKeepAliveService : Service() {
                 updateNotification("Terjemahan gagal: $detail")
             } finally {
                 runtimeState.isRunning = false
-                val stopped = runtimeState.stopRequested || outcome == "stopped"
-                val finalStatus = if (stopped) "stopped" else outcome
+                // Error harus tetap menjadi status utama walaupun permintaan berhenti
+                // sudah diterima sebelum exception terjadi.
+                val stopped = outcome == "stopped" || (outcome == "completed" && runtimeState.stopRequested)
+                val finalStatus = when {
+                    outcome == "error" -> "error"
+                    outcome == "interrupted" -> "interrupted"
+                    stopped -> "stopped"
+                    else -> "completed"
+                }
                 runtimeState.recordTerminal(finalStatus, activeTaskLabel, errorDetail)
                 publishEvent(EXTRA_FINISHED to true, EXTRA_STOPPED to stopped, EXTRA_ERROR to errorDetail)
                 when (finalStatus) {
