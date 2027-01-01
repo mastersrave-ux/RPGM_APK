@@ -491,6 +491,26 @@ class MainActivity : AppCompatActivity() {
             statusText.text = label.ifBlank { "Penerjemahan masih berjalan..." }
             log("[SERVICE] Proses latar masih aktif. Progres terakhir: $label")
         }
+ else {
+            when (runtimeState.lastStatus) {
+                "completed" -> {
+                    statusText.text = "Selesai • ${runtimeState.lastTask}"
+                    log("[SERVICE] Proses ${runtimeState.lastTask} terakhir selesai.")
+                }
+                "stopped" -> {
+                    statusText.text = "Dihentikan • ${runtimeState.lastTask}"
+                    log("[SERVICE] Proses ${runtimeState.lastTask} dihentikan. Checkpoint/cache dipertahankan.")
+                }
+                "error" -> {
+                    statusText.text = "Gagal • ${runtimeState.lastTask}"
+                    log("[SERVICE] Proses ${runtimeState.lastTask} gagal: ${runtimeState.lastError}")
+                }
+                "interrupted" -> {
+                    statusText.text = "Terputus • ${runtimeState.lastTask}"
+                    log("[SERVICE] Proses ${runtimeState.lastTask} terputus. Lanjutkan dari checkpoint/cache.")
+                }
+            }
+        }
 
         log("=== RPG Maker MV/MZ All-in-One Suite v2.9 Android ===")
         val savedTreeUri = getSharedPreferences("project_folder", MODE_PRIVATE)
