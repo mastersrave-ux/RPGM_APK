@@ -43,12 +43,12 @@ internal class CsvTranslationWorker(
                         }
                     }
                 } catch (e: Exception) {
-                    onLog("[CSV] Cache tidak dapat dibaca; mulai cache baru: \${e.message}")
+                    onLog("[CSV] Cache tidak dapat dibaca; mulai cache baru: ${e.message}")
                 }
             }
 
             val texts = allTexts.filter { it !in cache }
-            onLog("[CSV] Teks baru/perlu dicoba ulang: \${texts.size} | cache: \${cache.size}")
+            onLog("[CSV] Teks baru/perlu dicoba ulang: ${texts.size} | cache: ${cache.size}")
             val batches = texts.chunked(25)
             for ((index, batch) in batches.withIndex()) {
                 if (stopRequested()) break
@@ -81,7 +81,7 @@ internal class CsvTranslationWorker(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            onLog("[CSV ERROR] \${e.message ?: e.javaClass.simpleName}")
+            onLog("[CSV ERROR] ${e.message ?: e.javaClass.simpleName}")
             throw e
         }
     }
