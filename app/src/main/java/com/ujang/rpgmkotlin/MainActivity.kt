@@ -585,6 +585,17 @@ class MainActivity : AppCompatActivity() {
     private fun setProgress(current: Int, total: Int, label: String = "") {
         // Simpan snapshot agar tahap worker berikutnya tidak bergantung pada Activity lama.
         runtimeState.updateProgress(current, total, label)
+        // Layanan foreground menerima snapshot yang sama untuk memperbarui notifikasi.
+        if (runtimeState.isRunning) {
+            runCatching {
+                startService(Intent(this, TranslationKeepAliveService::class.java).apply {
+                    action = TranslationKeepAliveService.ACTION_UPDATE_PROGRESS
+                    putExtra(TranslationKeepAliveService.EXTRA_CURRENT, current)
+                    putExtra(TranslationKeepAliveService.EXTRA_TOTAL, total)
+                    putExtra(TranslationKeepAliveService.EXTRA_LABEL, label)
+                })
+            }
+        }
         runOnUiThread {
             if (total > 0) {
                 progressBar.progress = (current * 100 / total).coerceIn(0, 100)
