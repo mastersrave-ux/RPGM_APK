@@ -23,7 +23,7 @@ internal class CsvTranslationWorker(
             if (csvText.length > 32 * 1024 * 1024) {
                 throw IllegalStateException("game_messages.csv terlalu besar (maksimal 32 MB) untuk diproses aman di ponsel.")
             }
-            val rows = parseCsv(csvText.removePrefix("\uFEFF")).map { it.toMutableList() }.toMutableList()
+            val rows = CsvCodec.parse(csvText.removePrefix("\uFEFF")).map { it.toMutableList() }.toMutableList()
             if (rows.isEmpty()) throw IllegalStateException("File CSV kosong.")
             val col = rows[0].indexOfFirst {
                 it.trim().removePrefix("\uFEFF").equals("en", ignoreCase = true)
@@ -71,7 +71,7 @@ internal class CsvTranslationWorker(
             }
             val outputFolder = storage.findOrCreateFolder("hasil_csv")
                 ?: throw IllegalStateException("Gagal membuat folder hasil_csv.")
-            val bytes = encodeCsv(rows).toByteArray(Charsets.UTF_8)
+            val bytes = CsvCodec.encode(rows).toByteArray(Charsets.UTF_8)
             storage.writeVerifiedReplace(outputFolder, "game_messages.csv", bytes)
 
             if (stopped) {
@@ -87,52 +87,6 @@ internal class CsvTranslationWorker(
             throw e
         }
     }
-
-    private fun parseCsv(text: String): List<List<String>> {
-        val rows = mutableListOf<List<String>>()
-        var row = mutableListOf<String>()
-        val field = StringBuilder()
-        var quoted = false
-        var i = 0
-        while (i < text.length) {
-            val ch = text[i]
-            when {
-                ch == '"' && quoted && i + 1 < text.length && text[i + 1] == '"' -> {
-                    field.append('"')
-                    i++
-                }
-                ch == '"' && quoted -> quoted = false
-                ch == '"' && field.isEmpty() -> quoted = true
-                ch == ',' && !quoted -> {
-                    row.add(field.toString())
-                    field.setLength(0)
-                }
-                (ch == '\n' || ch == '\r') && !quoted -> {
-                    if (ch == '\r' && i + 1 < text.length && text[i + 1] == '\n') i++
-                    row.add(field.toString())
-                    field.setLength(0)
-                    rows.add(row)
-                    row = mutableListOf()
-                }
-                else -> field.append(ch)
-            }
-            i++
-        }
-        if (quoted) throw IllegalArgumentException("CSV memiliki tanda kutip yang tidak berpasangan.")
-        if (field.isNotEmpty() || row.isNotEmpty()) {
-            row.add(field.toString())
-            rows.add(row)
-        }
-        return rows
-    }
-
-    private fun encodeCsv(rows: List<List<String>>): String = rows.joinToString("\r\n") { row ->
-        row.joinToString(",") { value ->
-            if (value.contains(',') || value.contains('"') || value.contains('\n') || value.contains('\r')) {
-                "\"" + value.replace("\"", "\"\"") + "\""
-            } else value
-        }
-    } + "\r\n"
 
     companion object {
         private val RPGM_CODE_PATTERN = Regex(
