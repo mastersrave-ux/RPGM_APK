@@ -129,7 +129,7 @@ class MainActivity : AppCompatActivity() {
     // Mesin penerjemahan dipisahkan dari Activity UI; tahap ini belum memindahkan pemilik job ke Service.
     private val translationEngine by lazy {
         TranslationEngine(
-            MODELS = MODELS,
+            modelsProvider = { MODELS },
             DELAY_MS = DELAY_MS,
             GAYA = GAYA,
             apiKeys = apiKeys,
