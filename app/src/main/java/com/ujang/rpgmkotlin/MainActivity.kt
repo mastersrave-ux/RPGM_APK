@@ -208,6 +208,7 @@ class MainActivity : AppCompatActivity() {
     private var stopFlag: Boolean
         get() = runtimeState.stopRequested
         set(value) { runtimeState.stopRequested = value }
+    @Volatile private var googleGtxBlockedUntilMs: Long = 0L
 
     // ===================== SAF =====================
     private val openTreeLauncher = registerForActivityResult(
@@ -2407,9 +2408,15 @@ class MainActivity : AppCompatActivity() {
         null
     }
 
-    // Google Translate GTX tidak membutuhkan API key.
+    // Google Translate GTX adalah endpoint tidak resmi; batasi retry saat diblokir.
     private suspend fun googleTranslateManual(text: String): String? {
         return withContext(Dispatchers.IO) {
+            val now = System.currentTimeMillis()
+            if (now < googleGtxBlockedUntilMs) {
+                val seconds = ((googleGtxBlockedUntilMs - now) / 1000L).coerceAtLeast(1L)
+                log("[MANUAL/GOOGLE] Endpoint sedang cooldown sekitar $seconds detik; tidak mengirim permintaan baru.")
+                return@withContext null
+            }
             val url = android.net.Uri.parse("https://translate.googleapis.com/translate_a/single")
                 .buildUpon()
                 .appendQueryParameter("client", "gtx")
@@ -2424,15 +2431,19 @@ class MainActivity : AppCompatActivity() {
                 .header("User-Agent", "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120.0.0.0 Mobile Safari/537.36")
                 .get()
                 .build()
-            for (attempt in 1..4) {
+            for (attempt in 1..3) {
                 if (stopFlag) return@withContext null
                 var httpCode = -1
                 val translated = try {
                     client.newCall(request).execute().use { response ->
                         httpCode = response.code
+                        val body = response.body?.string().orEmpty()
                         if (response.code != 200) null
                         else {
-                            val body = response.body?.string() ?: return@use null
+                            if (!body.trimStart().startsWith("[")) {
+                                log("[MANUAL/GOOGLE] Respons bukan JSON yang dikenali; hasil tidak akan disimpan.")
+                                return@use null
+                            }
                             val data = JSONArray(body)
                             val segments = data.optJSONArray(0) ?: return@use null
                             val joined = buildString {
@@ -2441,23 +2452,40 @@ class MainActivity : AppCompatActivity() {
                                     if (segment != null) append(segment.optString(0, ""))
                                 }
                             }
-                            if (joined.isBlank()) null else joined
+                            joined.takeIf { it.isNotBlank() }
                         }
                     }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    log("[MANUAL] Gangguan koneksi: ${e.message ?: "tidak diketahui"} (percobaan $attempt/4)")
+                    log("[MANUAL/GOOGLE] Respons/koneksi gagal: ${e.message ?: "tidak diketahui"} (percobaan $attempt/3)")
                     null
                 }
                 if (!translated.isNullOrBlank()) return@withContext translated
                 if (stopFlag) return@withContext null
-                if (httpCode == 429) {
-                    log("[MANUAL] Google membatasi permintaan; jeda ${30 * attempt} detik.")
-                    delay(30_000L * attempt)
-                } else if (attempt < 4) {
-                    if (httpCode >= 0) log("[MANUAL] Google HTTP $httpCode; percobaan $attempt/4.")
-                    delay(5_000L)
+                when {
+                    httpCode == 429 -> {
+                        googleGtxBlockedUntilMs = System.currentTimeMillis() + 5 * 60_000L
+                        log("[MANUAL/GOOGLE] HTTP 429: Google membatasi permintaan. GTX dijeda 5 menit; pindah ke DeepL atau coba lagi nanti.")
+                        return@withContext null
+                    }
+                    httpCode == 403 -> {
+                        googleGtxBlockedUntilMs = System.currentTimeMillis() + 10 * 60_000L
+                        log("[MANUAL/GOOGLE] HTTP 403: akses GTX ditolak. GTX dijeda 10 menit; periksa jaringan atau gunakan penyedia lain.")
+                        return@withContext null
+                    }
+                    httpCode in 500..599 || httpCode == 408 -> {
+                        if (attempt < 3) {
+                            val waitMs = 5_000L * (1L shl (attempt - 1))
+                            log("[MANUAL/GOOGLE] Server sementara bermasalah (HTTP $httpCode); mencoba lagi dalam ${waitMs / 1000} detik.")
+                            delay(waitMs)
+                        }
+                    }
+                    httpCode >= 0 -> {
+                        log("[MANUAL/GOOGLE] HTTP $httpCode; GTX tidak menghasilkan terjemahan yang valid.")
+                        return@withContext null
+                    }
+                    else -> if (attempt < 3) delay(5_000L * attempt)
                 }
             }
             null
