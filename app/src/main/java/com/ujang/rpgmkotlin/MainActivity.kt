@@ -40,7 +40,47 @@ import kotlin.math.min
 class MainActivity : AppCompatActivity() {
 
     // ===================== KONFIGURASI (disamakan dengan Python) =====================
-    private val MODELS = listOf("gemini-3.5-flash-lite", "gemini-3.1-flash-lite")
+    private val MODELS: List<String>
+        get() = geminiModelPrefs().let { p -> listOf(p.getString("primary_model", "gemini-3.5-flash-lite").orEmpty(), p.getString("backup_model", "gemini-3.1-flash-lite").orEmpty()).map { it.trim().removePrefix("models/") }.filter { it.isNotBlank() }.distinct() }
+
+    private fun geminiModelPrefs() = getSharedPreferences("gemini_model_settings", MODE_PRIVATE)
+
+    private fun showGeminiModelSettings() {
+        val prefs = geminiModelPrefs()
+        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 8, 24, 0) }
+        layout.addView(TextView(this).apply { text = "Model utama (ID model Gemini)"; textSize = 13f })
+        val primary = EditText(this).apply { setSingleLine(true); hint = "gemini-3.5-flash-lite"; setText(prefs.getString("primary_model", "gemini-3.5-flash-lite")) }
+        layout.addView(primary)
+        layout.addView(TextView(this).apply { text = "Model cadangan (dicoba jika model utama gagal)"; textSize = 13f; setPadding(0, 14, 0, 0) })
+        val backup = EditText(this).apply { setSingleLine(true); hint = "gemini-3.1-flash-lite"; setText(prefs.getString("backup_model", "gemini-3.1-flash-lite")) }
+        layout.addView(backup)
+        AlertDialog.Builder(this).setTitle("Pengaturan Model Gemini")
+            .setMessage("Gunakan ID model resmi Gemini. Perubahan berlaku untuk proses berikutnya tanpa build ulang APK.")
+            .setView(layout).setNegativeButton("Batal", null)
+            .setNeutralButton("Uji Model") { _, _ ->
+                val p = primary.text?.toString()?.trim()?.removePrefix("models/").orEmpty()
+                val b = backup.text?.toString()?.trim()?.removePrefix("models/").orEmpty()
+                if (p.isBlank()) { Toast.makeText(this, "Model utama wajib diisi.", Toast.LENGTH_LONG).show() }
+                else {
+                    prefs.edit().putString("primary_model", p).putString("backup_model", b).apply()
+                    if (apiKeys.isEmpty()) loadKeysAndKamus()
+                    scope.launch {
+                        try {
+                            log("[MODEL] Menguji model Gemini...")
+                            val result = translationEngine.panggilGemini("Balas hanya dengan kata: OK")
+                            if (result.isNullOrBlank()) showTaskPopup("Uji model gagal", "Tidak ada respons valid. Periksa ID model, API key, kuota, dan log.")
+                            else showTaskPopup("Uji model berhasil", "Gemini merespons: ${result.take(120)}")
+                        } catch (e: Exception) { showTaskPopup("Uji model gagal", e.message ?: e.javaClass.simpleName) }
+                    }
+                }
+            }
+            .setPositiveButton("Simpan") { _, _ ->
+                val p = primary.text?.toString()?.trim()?.removePrefix("models/").orEmpty()
+                val b = backup.text?.toString()?.trim()?.removePrefix("models/").orEmpty()
+                if (p.isBlank()) Toast.makeText(this, "Model utama wajib diisi.", Toast.LENGTH_LONG).show()
+                else { prefs.edit().putString("primary_model", p).putString("backup_model", b).apply(); log("[MODEL] Model Gemini disimpan. Utama=$p; cadangan=${b.ifBlank { "(tidak ada)" }}"); Toast.makeText(this, "Pengaturan model Gemini disimpan.", Toast.LENGTH_LONG).show() }
+            }.show()
+    }
     private var modelIndex = 0
     private var keyIndex = 0
 
@@ -394,6 +434,7 @@ class MainActivity : AppCompatActivity() {
                     }
                 }.show()
         }
+        action(jsonPage, "Pengaturan Model Gemini") { showGeminiModelSettings() }
         action(jsonPage, "Pengaturan Penerjemah Manual") { showManualTranslatorSettings() }
         action(jsonPage, "Pasang manual.txt ke Folder hasil") { mulaiPasangManual() }
 
