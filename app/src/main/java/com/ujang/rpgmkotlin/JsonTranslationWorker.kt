@@ -209,7 +209,7 @@ internal class JsonTranslationWorker(
             if (inString) {
                 if (escaped) escaped = false
                 else when (ch) {
-                    '\\\\' -> escaped = true
+                    '\\' -> escaped = true
                     '"' -> inString = false
                 }
                 continue
@@ -224,12 +224,12 @@ internal class JsonTranslationWorker(
     }
 
     private val codePattern = Regex(
-        """(\\\\ [Tt]\\[[^\\]]*\\]|\\\\[a-zA-Z]+\\[\\d+\\]|\\\\[a-zA-Z]+|\\\\\\\\W|<[^>]+>|%+\\d+|\\{\\d+\\})""".replace(" ", "")
+        """(\\ [Tt]\[[^\]]*\]|\\[a-zA-Z]+\[\d+\]|\\[a-zA-Z]+|\\\W|<[^>]+>|%+\d+|\{\d+\})""".replace(" ", "")
     )
 
     private fun wrapText(text: String, maxWidth: Int): String {
         val result = mutableListOf<String>()
-        for (paragraph in text.split("\\n")) {
+        for (paragraph in text.split("\n")) {
             val plain = codePattern.replace(paragraph, "")
             if (plain.length <= maxWidth) {
                 result.add(paragraph)
@@ -253,6 +253,6 @@ internal class JsonTranslationWorker(
             }
             if (line.isNotEmpty()) result.add(line.joinToString(" "))
         }
-        return result.joinToString("\\n")
+        return result.joinToString("\n")
     }
 }
