@@ -2864,7 +2864,7 @@ class MainActivity : AppCompatActivity() {
             log("[SERVICE] Permintaan penerjemahan CSV dikirim ke foreground service.")
         } catch (e: Exception) {
             isRunning = false
-            log("[CSV ERROR] Gagal memulai layanan penerjemahan: \${e.message}")
+            log("[CSV ERROR] Gagal memulai layanan penerjemahan: ${e.message}")
             showTaskPopup("Translate CSV tidak dapat dimulai", e.message ?: "Layanan latar tidak dapat dijalankan.")
         }
     }
