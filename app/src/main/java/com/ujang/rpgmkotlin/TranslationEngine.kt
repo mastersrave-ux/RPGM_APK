@@ -296,7 +296,9 @@ suspend fun translateBatch(items: List<Pair<String, Int?>>, failedTexts: Mutable
             throw e
         } catch (e: Exception) {
             log("[INFO] Parse batch gagal, fallback single")
-            items.map { translateSingle(it.first, it.second) }
+            // Teruskan failedTexts agar teks yang gagal pada fallback tetap masuk
+            // ke manual.txt, bukan hilang dari pencatatan kegagalan.
+            items.map { translateSingle(it.first, it.second, failedTexts) }
         }
     }
 }
