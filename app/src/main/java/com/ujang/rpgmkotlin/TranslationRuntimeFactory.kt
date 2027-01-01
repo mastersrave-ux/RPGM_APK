@@ -152,10 +152,10 @@ internal class TranslationRuntimeFactory(context: Context) {
                             ?.takeIf { it.isNotEmpty() }?.let(characterNames::add)
                     }
                 }
-            }.onFailure { onLog("[KONFIGURASI] Gagal membaca Actors.json: \${it.message}") }
+            }.onFailure { onLog("[KONFIGURASI] Gagal membaca Actors.json: ${it.message}") }
         }
-        onLog("[KONFIGURASI] \${keys.size} API key dimuat (nilai key tidak dicatat).")
-        onLog("[KONFIGURASI] \${dictionary.size} entri kamus dan \${characterNames.size} nama karakter dimuat.")
+        onLog("[KONFIGURASI] ${keys.size} API key dimuat (nilai key tidak dicatat).")
+        onLog("[KONFIGURASI] ${dictionary.size} entri kamus dan ${characterNames.size} nama karakter dimuat.")
         val contextHistory = mutableListOf<String>()
         val client = OkHttpClient.Builder()
             .connectTimeout(60, TimeUnit.SECONDS)
