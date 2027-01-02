@@ -129,3 +129,27 @@ internal object PluginJsTranslationCodec {
     }
 }
 
+/** Validates that a saved resume index belongs to the exact checkpoint contents. */
+internal object CheckpointStateCodec {
+    fun encode(index: Int, checkpointText: String): String {
+        require(index >= 0) { "Checkpoint index cannot be negative." }
+        return "$index|${sha256(checkpointText)}"
+    }
+
+    fun decode(stateText: String?, checkpointText: String, maxIndex: Int): Int? {
+        if (stateText == null || maxIndex < 0) return null
+        val parts = stateText.trim().split("|")
+        if (parts.size != 2) return null
+        val index = parts[0].toIntOrNull() ?: return null
+        if (index !in 0..maxIndex) return null
+        val savedHash = parts[1]
+        if (!Regex("[0-9a-fA-F]{64}").matches(savedHash)) return null
+        return index.takeIf { savedHash.equals(sha256(checkpointText), ignoreCase = true) }
+    }
+
+    private fun sha256(value: String): String {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(value.toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }
+    }
+}
