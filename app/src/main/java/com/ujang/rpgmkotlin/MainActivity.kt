@@ -1403,7 +1403,7 @@ class MainActivity : AppCompatActivity() {
         val recommended: Boolean
     )
 
-    private fun tampilkanPilihanPluginJs(pluginName: String, candidates: List<PluginJsCandidate>) {
+    private fun tampilkanPilihanPluginJs(pluginName: String, candidates: List<PluginJsCandidate>, sourceHash: String) {
         if (candidates.isEmpty()) {
             log("[JS] Tidak ada kandidat teks yang memenuhi filter dasar.")
             showTaskPopup("Ekstraksi plugin JS", "Tidak ditemukan string yang dapat ditinjau.")
@@ -1456,7 +1456,7 @@ class MainActivity : AppCompatActivity() {
                     "$key ||| ${candidate.value}"
                 }.joinToString("\n")
                 scope.launch {
-                    val saved = withContext(Dispatchers.IO) { val root = getProjectRoot(); root != null && writeTextFile(root, "teks_plugin.txt", report) && readTextFile("teks_plugin.txt") == report }
+                    val saved = withContext(Dispatchers.IO) { val root = getProjectRoot(); root != null && writeTextFile(root, "teks_plugin.txt", report) && readTextFile("teks_plugin.txt") == report && writeTextFile(root, "teks_plugin_source.sha256", sourceHash) && readTextFile("teks_plugin_source.sha256") == sourceHash }
                     if (saved) {
                         log("[JS] Tinjauan selesai: $selectedCount/${candidates.size} teks dipilih dari $pluginName. TX_ terpilih akan diterjemahkan; SKIP_TX_ tetap asli.")
                         showTaskPopup("Ekstraksi plugin selesai", "$selectedCount dari ${candidates.size} teks dipilih. Hanya yang dicentang diterjemahkan; lainnya tetap dipertahankan.")
@@ -1468,6 +1468,12 @@ class MainActivity : AppCompatActivity() {
             }
         }
         dialog.show()
+    }
+
+    private fun sha256PluginSource(value: String): String {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(value.toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }
     }
 
     private fun mulaiEkstrakPluginJs() {
@@ -1515,9 +1521,9 @@ class MainActivity : AppCompatActivity() {
                             }
                         }
                     }
-                    plugin.name.orEmpty() to candidates
+                    Triple(plugin.name.orEmpty(), candidates, sha256PluginSource(source))
                 }
-                tampilkanPilihanPluginJs(extracted.first, extracted.second)
+                tampilkanPilihanPluginJs(extracted.first, extracted.second, extracted.third)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -2746,8 +2752,12 @@ class MainActivity : AppCompatActivity() {
                         throw IllegalStateException("File plugin terlalu besar (maksimal 4 MB) untuk impor aman.")
                     }
                     val original = bacaFile(plugin) ?: throw IllegalStateException("Plugin asli tidak dapat dibaca.")
-                    // Pastikan TXT dibuat dari versi plugin yang sama. Jika indeks bergeser,
-                    // batalkan sebelum membuat backup atau menulis file agar string lain tidak tertukar.
+                    val expectedSourceHash = readTextFile("teks_plugin_source.sha256")?.trim()
+                        ?: throw IllegalStateException("Sidik sumber ekstraksi tidak ditemukan. Ekstrak dan tinjau ulang plugin sebelum impor.")
+                    if (sha256PluginSource(original) != expectedSourceHash) {
+                        throw IllegalStateException("Plugin berubah sejak ekstraksi. Impor dibatalkan agar teks tidak tertukar. Ekstrak ulang dan tinjau kembali pilihan.")
+                    }
+                    // Sidik SHA-256 memastikan file plugin identik dengan sumber saat pemilihan.
                     val regex = Regex("""(["'])(.*?)(?<!\\)\1""")
                     val availableKeys = mutableSetOf<String>()
                     var scanIndex = 0
