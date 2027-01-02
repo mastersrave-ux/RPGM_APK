@@ -2634,8 +2634,19 @@ class MainActivity : AppCompatActivity() {
 
         val (protected, tokens) = amankanKode(source)
         val provider = manualPrefs().getString("provider", "google") ?: "google"
-        val translated = (if (provider == "google") googleTranslateManual(protected)
-            else deeplTranslateManual(protected)) ?: return null
+        val translated = if (provider == "google") {
+            googleTranslateManual(protected)
+        } else {
+            // Samakan alur Python v2.9: DeepL menjadi pilihan utama, Google GTX
+            // menjadi cadangan jika DeepL gagal. API key tidak pernah dikirim ke Google.
+            val deepLResult = deeplTranslateManual(protected)
+            if (!deepLResult.isNullOrBlank() || stopFlag) {
+                deepLResult
+            } else {
+                log("[MANUAL] DeepL tidak menghasilkan terjemahan; mencoba Google Translate sebagai cadangan.")
+                googleTranslateManual(protected)
+            }
+        } ?: return null
         if (!kodeLengkap(translated, tokens)) {
             log("[MANUAL] Token RPG Maker berubah/hilang; teks asli dipertahankan.")
             return null
