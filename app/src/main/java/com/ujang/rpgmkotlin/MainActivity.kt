@@ -461,6 +461,7 @@ class MainActivity : AppCompatActivity() {
         action(csvPage, "3. Cek Dialog CSV Kepanjangan") { cekCsvKepanjangan() }
         action(csvPage, "4. Pasang CSV ke Game (Backup)") { pasangCsvKeGame() }
         action(csvPage, "5. Kembalikan CSV Asli") { pulihkanCsvAsli() }
+        action(csvPage, "6. Cari & Edit Terjemahan CSV") { dialogCariEditCsv() }
 
         // Tab 5 — Cari teks
         val cariPage = makePage()
@@ -3098,6 +3099,226 @@ class MainActivity : AppCompatActivity() {
                 val detail = e.message ?: e.javaClass.simpleName
                 log("[CSV ERROR] $detail")
                 showTaskPopup("Pemulihan CSV gagal", detail)
+            } finally {
+                isRunning = false
+                stopTranslationKeepAlive()
+            }
+        }
+    }
+
+    private data class CsvSearchHit(
+        val key: String,
+        val original: String,
+        val translated: String,
+        val rowIndex: Int
+    )
+
+    private fun dialogCariEditCsv() {
+        if (isRunning) {
+            Toast.makeText(this, "Tunggu proses lain selesai", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val input = android.widget.EditText(this).apply {
+            hint = "Masukkan kata atau kalimat yang dicari"
+            setSingleLine(true)
+            setPadding(32, 20, 32, 20)
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Cari terjemahan CSV")
+            .setMessage("Pencarian dilakukan pada game_messages.csv dan hasil terjemahannya.")
+            .setView(input)
+            .setNegativeButton("Batal", null)
+            .setPositiveButton("Cari", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val query = input.text.toString().trim()
+                if (query.isBlank()) {
+                    input.error = "Masukkan teks pencarian"
+                    return@setOnClickListener
+                }
+                dialog.dismiss()
+                cariHasilCsv(query)
+            }
+        }
+        dialog.show()
+    }
+
+    private fun cariHasilCsv(query: String) {
+        if (projectUri == null) {
+            Toast.makeText(this, "Pilih folder proyek terlebih dahulu", Toast.LENGTH_SHORT).show()
+            return
+        }
+        scope.launch {
+            try {
+                val hits = withContext(Dispatchers.IO) {
+                    val root = getProjectRoot() ?: throw IllegalStateException("Folder proyek tidak tersedia.")
+                    val source = root.findFile("game_messages.csv")
+                        ?: throw IllegalStateException("game_messages.csv tidak ditemukan di folder proyek.")
+                    val result = root.findFile("hasil_csv")?.findFile("game_messages.csv")
+                    val sourceText = bacaFile(source) ?: throw IllegalStateException("CSV asli tidak terbaca.")
+                    val originalRows = parseCsv(sourceText.removePrefix("\uFEFF"))
+                    if (originalRows.isEmpty()) throw IllegalStateException("CSV asli kosong.")
+                    val column = originalRows[0].indexOfFirst { it.trim().equals("en", ignoreCase = true) }
+                    if (column < 0) throw IllegalStateException("Kolom en tidak ditemukan.")
+                    val translatedRows = result?.let {
+                        val text = bacaFile(it) ?: throw IllegalStateException("Hasil CSV tidak terbaca.")
+                        parseCsv(text.removePrefix("\uFEFF"))
+                    }
+                    if (translatedRows != null && translatedRows.size != originalRows.size) {
+                        throw IllegalStateException("Jumlah baris CSV asli dan hasil berbeda. Penyuntingan dibatalkan.")
+                    }
+                    val needle = query.lowercase(java.util.Locale.ROOT)
+                    val found = mutableListOf<CsvSearchHit>()
+                    for (index in 1 until originalRows.size) {
+                        val originalRow = originalRows[index]
+                        val original = originalRow.getOrNull(column) ?: continue
+                        val translated = translatedRows?.getOrNull(index)?.getOrNull(column)
+                        if (listOfNotNull(original, translated).joinToString("\n")
+                                .lowercase(java.util.Locale.ROOT).contains(needle)) {
+                            val key = originalRow.getOrNull(3)?.takeIf { it.isNotBlank() } ?: "Baris " + (index + 1)
+                            found.add(CsvSearchHit(key, original, translated ?: "", index))
+                            if (found.size >= 200) break
+                        }
+                    }
+                    found
+                }
+                if (hits.isEmpty()) {
+                    showTaskPopup("Pencarian CSV", "Tidak ditemukan teks yang cocok dengan: " + query)
+                    return@launch
+                }
+                val labels = hits.map { hit ->
+                    "[" + hit.key + "] " + (hit.translated.ifBlank { hit.original })
+                        .replace('\n', ' ').take(110)
+                }.toTypedArray()
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Hasil pencarian CSV (" + hits.size + ")")
+                    .setItems(labels) { _, which -> dialogEditHasilCsv(hits[which]) }
+                    .setNegativeButton("Tutup", null)
+                    .show()
+                log("[CSV] Pencarian '" + query + "': " + hits.size + " hasil (maksimal 200).")
+            } catch (e: Exception) {
+                val detail = e.message ?: e.javaClass.simpleName
+                log("[CSV SEARCH ERROR] " + detail)
+                showTaskPopup("Pencarian CSV gagal", detail)
+            }
+        }
+    }
+
+    private fun dialogEditHasilCsv(hit: CsvSearchHit) {
+        val editor = android.widget.EditText(this).apply {
+            setText(hit.translated)
+            minLines = 4
+            maxLines = 10
+            gravity = android.view.Gravity.TOP or android.view.Gravity.START
+            setPadding(28, 20, 28, 20)
+        }
+        val panel = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(24, 8, 24, 0)
+            addView(android.widget.TextView(this@MainActivity).apply {
+                text = "Kunci: " + hit.key + "\nTeks asli:\n" + hit.original
+                textSize = 13f
+                setPadding(4, 4, 4, 12)
+            })
+            addView(editor, android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
+            ))
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Edit terjemahan CSV")
+            .setView(panel)
+            .setNegativeButton("Batal", null)
+            .setPositiveButton("Simpan", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val translated = editor.text.toString()
+                val originalCodes = POLA_KODE_RPGM.findAll(hit.original).map { it.value }.sorted().toList()
+                val editedCodes = POLA_KODE_RPGM.findAll(translated).map { it.value }.sorted().toList()
+                if (originalCodes != editedCodes) {
+                    AlertDialog.Builder(this)
+                        .setTitle("Kode RPG Maker berubah")
+                        .setMessage("Kode seperti \\C[1], \\N[2], atau kode lain berbeda dari teks asli. Tetap simpan?")
+                        .setNegativeButton("Periksa lagi", null)
+                        .setPositiveButton("Tetap simpan") { _, _ -> simpanEditCsv(hit, translated) }
+                        .show()
+                } else {
+                    simpanEditCsv(hit, translated)
+                }
+                dialog.dismiss()
+            }
+        }
+        dialog.show()
+    }
+
+    private fun simpanEditCsv(hit: CsvSearchHit, translated: String) {
+        if (isRunning) {
+            Toast.makeText(this, "Tunggu proses lain selesai", Toast.LENGTH_SHORT).show()
+            return
+        }
+        isRunning = true
+        startTranslationKeepAlive()
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    val root = getProjectRoot() ?: throw IllegalStateException("Folder proyek tidak tersedia.")
+                    val originalFile = root.findFile("game_messages.csv")
+                        ?: throw IllegalStateException("game_messages.csv tidak ditemukan.")
+                    val outputFolder = root.findFile("hasil_csv")
+                        ?: throw IllegalStateException("Folder hasil_csv belum tersedia. Jalankan Translate CSV terlebih dahulu.")
+                    val outputFile = outputFolder.findFile("game_messages.csv")
+                        ?: throw IllegalStateException("hasil_csv/game_messages.csv belum tersedia.")
+                    val originalRows = parseCsv((bacaFile(originalFile)
+                        ?: throw IllegalStateException("CSV asli tidak terbaca.")).removePrefix("\uFEFF"))
+                    val resultRows = parseCsv((bacaFile(outputFile)
+                        ?: throw IllegalStateException("Hasil CSV tidak terbaca.")).removePrefix("\uFEFF"))
+                    if (originalRows.isEmpty() || resultRows.size != originalRows.size) {
+                        throw IllegalStateException("Jumlah baris CSV asli dan hasil berbeda. File tidak diubah.")
+                    }
+                    val column = originalRows[0].indexOfFirst { it.trim().equals("en", ignoreCase = true) }
+                    if (column < 0) throw IllegalStateException("Kolom en tidak ditemukan.")
+                    if (originalRows.getOrNull(hit.rowIndex)?.getOrNull(column) != hit.original) {
+                        throw IllegalStateException("CSV asli berubah sejak pencarian. Silakan cari ulang; hasil tidak disimpan.")
+                    }
+                    var updated = 0
+                    for (index in 1 until originalRows.size) {
+                        if (originalRows[index].getOrNull(column) == hit.original) {
+                            val mutableRow = resultRows[index].toMutableList()
+                            while (mutableRow.size <= column) mutableRow.add("")
+                            mutableRow[column] = translated
+                            resultRows[index] = mutableRow
+                            updated++
+                        }
+                    }
+                    if (updated == 0) throw IllegalStateException("Baris yang dipilih tidak ditemukan.")
+                    if (!writeTextFile(outputFolder, "game_messages.csv", encodeCsv(resultRows))) {
+                        throw IllegalStateException("Gagal menyimpan/verifikasi hasil CSV.")
+                    }
+                    var cacheSaved = true
+                    try {
+                        val cacheFile = root.findFile("cache_csv.json")
+                        val cacheText = cacheFile?.let { bacaFile(it) }
+                        val cache = if (cacheText.isNullOrBlank()) com.google.gson.JsonObject()
+                            else com.google.gson.JsonParser.parseString(cacheText).asJsonObject
+                        cache.addProperty(hit.original, translated)
+                        cacheSaved = writeTextFile(root, "cache_csv.json", gson.toJson(cache))
+                    } catch (cacheError: Exception) {
+                        cacheSaved = false
+                        log("[CSV] Hasil sudah tersimpan, tetapi cache_csv.json gagal diperbarui: " + cacheError.message)
+                    }
+                    if (!cacheSaved) {
+                        log("[CSV WARNING] Hasil CSV tersimpan dan terverifikasi; cache belum diperbarui.")
+                    } else {
+                        log("[CSV] Perubahan untuk '" + hit.key + "' tersimpan dan terverifikasi pada " + updated + " baris; cache diperbarui.")
+                    }
+                }
+                showTaskPopup("Edit CSV selesai", "Terjemahan berhasil disimpan. Klik Pasang CSV ke Game jika ingin menerapkannya ke game.")
+            } catch (e: Exception) {
+                val detail = e.message ?: e.javaClass.simpleName
+                log("[CSV EDIT ERROR] " + detail)
+                showTaskPopup("Penyimpanan edit CSV gagal", detail)
             } finally {
                 isRunning = false
                 stopTranslationKeepAlive()
