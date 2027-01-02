@@ -170,13 +170,13 @@ internal object ManualReportChecker {
         var translationLines: MutableList<String>? = null
         fun finish() {
             val file = filename
-            val source = sourceLines?.joinToString("\\n")?.trim().orEmpty()
-            val translation = translationLines?.joinToString("\\n")?.trim().orEmpty()
+            val source = sourceLines?.joinToString("\n")?.trim().orEmpty()
+            val translation = translationLines?.joinToString("\n")?.trim().orEmpty()
             if (file != null && source.isNotBlank()) entries.add(Entry(file, source, translation))
             sourceLines = null
             translationLines = null
         }
-        manual.removePrefix("\\uFEFF").lineSequence().forEach { line ->
+        manual.removePrefix("\uFEFF").lineSequence().forEach { line ->
             when {
                 line.startsWith("### ") && "|" in line -> {
                     finish()
@@ -217,17 +217,17 @@ internal object ManualReportChecker {
             }
             if (problems.isNotEmpty()) {
                 issues.add(
-                    "### " + (index + 1) + " | " + entry.filename + "\\n" +
-                        "MASALAH : " + problems.joinToString("; ") + "\\n" +
-                        "ASLI    : " + entry.source + "\\n" +
-                        "ARTI    : " + entry.translation + "\\n"
+                    "### " + (index + 1) + " | " + entry.filename + "\n" +
+                        "MASALAH : " + problems.joinToString("; ") + "\n" +
+                        "ASLI    : " + entry.source + "\n" +
+                        "ARTI    : " + entry.translation + "\n"
                 )
             }
         }
         return if (issues.isEmpty()) {
-            "LAPORAN PENGECEKAN manual.txt (0 baris perlu dicek)\\n\\nTidak ada masalah.\\n"
+            "LAPORAN PENGECEKAN manual.txt (0 baris perlu dicek)\n\nTidak ada masalah.\n"
         } else {
-            "LAPORAN PENGECEKAN manual.txt (" + issues.size + " baris perlu dicek)\\n\\n" + issues.joinToString("\\n")
+            "LAPORAN PENGECEKAN manual.txt (" + issues.size + " baris perlu dicek)\\n\\n" + issues.joinToString("\n")
         }
     }
 }
