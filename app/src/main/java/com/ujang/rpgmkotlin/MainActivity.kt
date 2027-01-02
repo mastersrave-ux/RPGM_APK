@@ -1411,7 +1411,7 @@ class MainActivity : AppCompatActivity() {
         }
         val container = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(20, 12, 20, 8) }
         container.addView(TextView(this).apply {
-            text = "Pilih hanya teks yang benar-benar tampil kepada pemain. Semua pilihan awal tidak dicentang demi keamanan. String kode, nama parameter, dan konfigurasi sebaiknya dibiarkan."
+            text = "Centang awal diberikan hanya pada kalimat yang kemungkinan merupakan teks tampilan pemain. Nama perintah, kunci internal, dan string konfigurasi dibiarkan tidak dicentang. Periksa setiap pilihan sebelum menyimpan."
             textSize = 13f
         })
         val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
