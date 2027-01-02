@@ -2782,22 +2782,39 @@ class MainActivity : AppCompatActivity() {
                     }
 
                     val updated = PluginJsTranslationCodec.apply(original, map)
-                    val written = contentResolver.openOutputStream(plugin.uri, "wt")?.use {
-                        it.write(updated.toByteArray(Charsets.UTF_8))
-                        true
-                    } ?: false
-                    val verified = if (written) bacaFile(plugin) else null
-                    if (verified != updated) {
-                        contentResolver.openOutputStream(plugin.uri, "wt")?.use {
-                            it.write(original.toByteArray(Charsets.UTF_8))
+                    // Tulis melalui staging + read-back + rename. Jika provider SAF
+                    // menolak pemasangan atau verifikasi gagal, ProjectStorage mencoba
+                    // memulihkan file lama; backup manual di atas tetap dipertahankan.
+                    val parent = plugin.parentFile
+                        ?: throw IllegalStateException("Folder induk plugin tidak tersedia.")
+                    try {
+                        ProjectStorage(applicationContext).writeVerifiedReplace(
+                            parent,
+                            plugin.name ?: throw IllegalStateException("Nama file plugin tidak tersedia."),
+                            updated.toByteArray(Charsets.UTF_8)
+                        )
+                    } catch (writeError: Exception) {
+                        val current = parent.findFile(plugin.name.orEmpty())
+                        val currentText = current?.let { bacaFile(it) }
+                        if (currentText != original) {
+                            throw IllegalStateException(
+                                "Penulisan plugin gagal dan file aktif belum dapat dipastikan pulih. " +
+                                    "Backup manual tetap tersedia: $backupName. Detail: ${writeError.message}"
+                            )
                         }
-                        val restored = bacaFile(plugin)
                         throw IllegalStateException(
-                            if (restored == original) "Verifikasi impor gagal; file asli berhasil dipulihkan."
-                            else "Verifikasi impor gagal dan pemulihan otomatis tidak berhasil. Pulihkan dari $backupName."
+                            "Impor dibatalkan; file asli tetap utuh. Backup manual: $backupName. " +
+                                "Detail: ${writeError.message}"
                         )
                     }
-                    log("[JS] Impor selesai dan diverifikasi. Backup: $backupName")
+                    val installed = parent.findFile(plugin.name.orEmpty())
+                    if (installed == null || bacaFile(installed) != updated) {
+                        throw IllegalStateException(
+                            "Verifikasi akhir impor gagal. File asli/backup aman bila provider mendukung pemulihan. " +
+                                "Periksa backup manual: $backupName."
+                        )
+                    }
+                    log("[JS] Impor selesai dan diverifikasi. Backup manual: $backupName")
                 }
             } catch (e: CancellationException) {
                 throw e
