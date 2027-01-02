@@ -73,3 +73,59 @@ internal object JsonDepthValidator {
         return !inString && depth == 0
     }
 }
+
+/**
+ * Keeps plugin string indices identical between extraction and import.
+ * Every quoted literal on a non-comment line consumes an index, including
+ * literals that are intentionally excluded from translation.
+ */
+internal object PluginJsTranslationCodec {
+    private val literal = Regex("""(["'])(.*?)(?<!\\\\)\\1""")
+
+    fun parseSelected(report: String): Map<String, String> = report.lineSequence()
+        .mapNotNull { line ->
+            val parts = line.split(" ||| ", limit = 2)
+            if (parts.size == 2 && Regex("^TX_\\\\d+$").matches(parts[0])) {
+                parts[0] to parts[1]
+            } else null
+        }
+        .toMap()
+
+    fun availableKeys(source: String): Set<String> {
+        val keys = mutableSetOf<String>()
+        var index = 0
+        source.split("\\n").forEach { line ->
+            val trimmed = line.trim()
+            if (trimmed.startsWith("//") || trimmed.startsWith("/*") || trimmed.startsWith("*")) {
+                return@forEach
+            }
+            literal.findAll(line).forEach {
+                keys.add("TX_" + index.toString().padStart(4, '0'))
+                index++
+            }
+        }
+        return keys
+    }
+
+    fun apply(source: String, translations: Map<String, String>): String {
+        var index = 0
+        return source.split("\\n").joinToString("\\n") { line ->
+            val trimmed = line.trim()
+            if (trimmed.startsWith("//") || trimmed.startsWith("/*") || trimmed.startsWith("*")) {
+                line
+            } else {
+                literal.replace(line) { match ->
+                    val key = "TX_" + index.toString().padStart(4, '0')
+                    index++
+                    val translated = translations[key]
+                    if (translated == null) match.value
+                    else {
+                        val quote = match.groupValues[1]
+                        quote + translated.replace("\\\\", "\\\\\\\\").replace(quote, "\\\\$quote") + quote
+                    }
+                }
+            }
+        }
+    }
+}
+
