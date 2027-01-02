@@ -2462,9 +2462,11 @@ class MainActivity : AppCompatActivity() {
     private fun manualPrefs() = getSharedPreferences("manual_translator", MODE_PRIVATE)
 
     private fun showManualTranslatorSettings() {
-        val options = arrayOf("Google Translate (tanpa API key)", "DeepL API Free", "DeepL API Pro")
-        val currentProvider = manualPrefs().getString("provider", "google") ?: "google"
-        val selected = when (currentProvider) { "deepl_free" -> 1; "deepl_pro" -> 2; else -> 0 }
+        val options = arrayOf("Otomatis (Gemini AI → Google Translate)", "Gemini AI", "Google Translate (tanpa API key)", "DeepL API Free", "DeepL API Pro")
+        val currentProvider = manualPrefs().getString("provider", "auto") ?: "auto"
+        val selected = when (currentProvider) {
+            "gemini" -> 1; "google" -> 2; "deepl_free" -> 3; "deepl_pro" -> 4; else -> 0
+        }
         val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24) }
         val providerSpinner = Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, options)
@@ -2473,11 +2475,11 @@ class MainActivity : AppCompatActivity() {
         layout.addView(TextView(this).apply { text = "Mesin penerjemah"; textSize = 14f })
         layout.addView(providerSpinner)
         layout.addView(TextView(this).apply {
-            text = "DeepL API key (disimpan lokal di perangkat; tidak dikirim ke GitHub)"
+            text = "DeepL API key (hanya diperlukan untuk pilihan DeepL; disimpan lokal di perangkat)"
             textSize = 13f; setPadding(0, 16, 0, 4)
         })
         val keyInput = EditText(this).apply {
-            hint = "Masukkan API key DeepL"
+            hint = "API key DeepL (kosongkan jika tidak memakai DeepL)"
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
             setText(manualPrefs().getString("deepl_key", "") ?: "")
         }
@@ -2486,11 +2488,11 @@ class MainActivity : AppCompatActivity() {
             .setNegativeButton("Batal", null)
             .setPositiveButton("Simpan") { _, _ ->
                 val provider = when (providerSpinner.selectedItemPosition) {
-                    1 -> "deepl_free"; 2 -> "deepl_pro"; else -> "google"
+                    1 -> "gemini"; 2 -> "google"; 3 -> "deepl_free"; 4 -> "deepl_pro"; else -> "auto"
                 }
                 val key = keyInput.text?.toString()?.trim().orEmpty()
-                if (provider != "google" && key.isBlank()) {
-                    Toast.makeText(this, "API key DeepL wajib diisi.", Toast.LENGTH_LONG).show()
+                if (provider.startsWith("deepl") && key.isBlank()) {
+                    Toast.makeText(this, "API key DeepL wajib diisi untuk pilihan DeepL.", Toast.LENGTH_LONG).show()
                     return@setPositiveButton
                 }
                 manualPrefs().edit().putString("provider", provider).putString("deepl_key", key).apply()
@@ -2626,6 +2628,30 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private suspend fun geminiTranslateManual(text: String): String? {
+        if (apiKeys.isEmpty()) {
+            withContext(Dispatchers.IO) { loadKeysAndKamus() }
+        }
+        if (apiKeys.isEmpty()) {
+            log("[MANUAL/GEMINI] api_keys.txt tidak ditemukan atau tidak berisi API key.")
+            return null
+        }
+        val prompt = """
+            Terjemahkan teks game berikut ke bahasa Indonesia yang alami dan sesuai konteks permainan.
+            Pertahankan seluruh kode RPG Maker dan token [[KODE_angka]] persis seperti aslinya.
+            Jangan menambah penjelasan, catatan, tanda kutip, atau teks lain.
+            Balas hanya dengan hasil terjemahan.
+
+            $text
+        """.trimIndent()
+        val result = translationEngine.panggilGemini(prompt)
+        if (result.isNullOrBlank()) {
+            log("[MANUAL/GEMINI] Gemini tidak menghasilkan terjemahan.")
+            return null
+        }
+        return result
+    }
+
     private suspend fun translateManualSafely(source: String): String? {
         val original = source.trim()
         if (original.isEmpty()) return ""
@@ -2634,18 +2660,27 @@ class MainActivity : AppCompatActivity() {
         if (namaKarakter.any { it.equals(original, ignoreCase = true) }) return source
 
         val (protected, tokens) = amankanKode(source)
-        val provider = manualPrefs().getString("provider", "google") ?: "google"
-        val translated = if (provider == "google") {
-            googleTranslateManual(protected)
-        } else {
-            // Samakan alur Python v2.9: DeepL menjadi pilihan utama, Google GTX
-            // menjadi cadangan jika DeepL gagal. API key tidak pernah dikirim ke Google.
-            val deepLResult = deeplTranslateManual(protected)
-            if (!deepLResult.isNullOrBlank() || stopFlag) {
-                deepLResult
-            } else {
-                log("[MANUAL] DeepL tidak menghasilkan terjemahan; mencoba Google Translate sebagai cadangan.")
-                googleTranslateManual(protected)
+        val provider = manualPrefs().getString("provider", "auto") ?: "auto"
+        val translated = when (provider) {
+            "gemini" -> geminiTranslateManual(protected)
+            "google" -> googleTranslateManual(protected)
+            "deepl_free", "deepl_pro" -> {
+                // DeepL adalah tambahan Android; GTX tetap menjadi cadangan jika DeepL gagal.
+                val deepLResult = deeplTranslateManual(protected)
+                if (!deepLResult.isNullOrBlank() || stopFlag) deepLResult
+                else {
+                    log("[MANUAL] DeepL tidak menghasilkan terjemahan; mencoba Google Translate sebagai cadangan.")
+                    googleTranslateManual(protected)
+                }
+            }
+            else -> {
+                // Sama seperti mode Otomatis Python v2.9: Gemini dahulu, lalu Google GTX.
+                val geminiResult = geminiTranslateManual(protected)
+                if (!geminiResult.isNullOrBlank() || stopFlag) geminiResult
+                else {
+                    log("[MANUAL] Gemini tidak menghasilkan terjemahan; beralih ke Google Translate.")
+                    googleTranslateManual(protected)
+                }
             }
         } ?: return null
         if (!kodeLengkap(translated, tokens)) {
@@ -2671,7 +2706,7 @@ class MainActivity : AppCompatActivity() {
             try {
                 val content = readTextFile("manual.txt")
                 if (content.isNullOrBlank()) { log("[!] manual.txt kosong/tidak ditemukan"); showTaskPopup("Isi manual tidak dapat dimulai", "manual.txt kosong atau tidak ditemukan."); return@launch }
-                if (kamus.isEmpty() || namaKarakter.isEmpty()) loadKeysAndKamus()
+                if (apiKeys.isEmpty() || kamus.isEmpty() || namaKarakter.isEmpty()) loadKeysAndKamus()
                 val lines = content.removePrefix("\uFEFF").lines().toMutableList()
                 val pending = mutableListOf<Pair<Int, String>>()
                 var original = ""
@@ -2693,10 +2728,12 @@ class MainActivity : AppCompatActivity() {
                 if (readTextFile(backup) != content) {
                     throw IllegalStateException("Backup manual gagal diverifikasi; manual.txt tidak diubah.")
                 }
-                val providerLabel = when (manualPrefs().getString("provider", "google")) {
-                    "deepl_free" -> "DeepL API Free"
-                    "deepl_pro" -> "DeepL API Pro"
-                    else -> "Google Translate GTX"
+                val providerLabel = when (manualPrefs().getString("provider", "auto")) {
+                    "gemini" -> "Gemini AI"
+                    "google" -> "Google Translate GTX"
+                    "deepl_free" -> "DeepL API Free (cadangan Google GTX)"
+                    "deepl_pro" -> "DeepL API Pro (cadangan Google GTX)"
+                    else -> "Otomatis (Gemini AI → Google GTX)"
                 }
                 log("[MANUAL] $providerLabel | Backup terverifikasi: $backup | antrean ${pending.size} teks")
 
