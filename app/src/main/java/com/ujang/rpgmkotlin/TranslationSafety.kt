@@ -158,9 +158,9 @@ internal object CheckpointStateCodec {
 internal object ManualReportChecker {
     data class Entry(val filename: String, val source: String, val translation: String)
     private val rpgmCode = Regex(
-        """(\\ [Tt]\[[^\]]*\]|\\[a-zA-Z]+\[\d+\]|\\[a-zA-Z]+|\\\W|<[^>]+>|%+\d+|\{\d+\})""".replace(" ", "")
+        """(\\[Tt]\[[^\]]*\]|\\[a-zA-Z]+\[\d+\]|\\[a-zA-Z]+|\\\W|<[^>]+>|%+\d+|\{\d+\})"""
     )
-    private val leftoverXml = Regex("""</?[A-Za-z][^>]*>""")
+    private val leftoverXml = Regex("""<\s*[xk]\s+id\s*=\s*["']?\d+["']?\s*/?\s*>""", RegexOption.IGNORE_CASE)
     private val untranslatedScript = Regex("[A-Za-z\\u3040-\\u30ff\\u3400-\\u9fff]")
 
     fun parse(manual: String): List<Entry> {
@@ -197,7 +197,7 @@ internal object ManualReportChecker {
     fun createReport(manual: String, dictionaryKeys: Set<String> = emptySet(), characterNames: Set<String> = emptySet()): String {
         val issues = mutableListOf<String>()
         val dictionary = dictionaryKeys.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
-        val names = characterNames.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
+        val names = characterNames.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
         parse(manual).forEachIndexed { index, entry ->
             val source = entry.source.trim()
             val translated = entry.translation.trim()
@@ -207,10 +207,10 @@ internal object ManualReportChecker {
             } else {
                 val expectedCodes = rpgmCode.findAll(source).map { it.value }.toList()
                 val actualCodes = rpgmCode.findAll(translated).map { it.value }.toList()
-                if (expectedCodes != actualCodes) problems.add("Kode RPG Maker berubah/hilang")
+                if (expectedCodes.sorted() != actualCodes.sorted()) problems.add("Kode RPG Maker berubah/hilang")
                 if (leftoverXml.containsMatchIn(translated)) problems.add("Ada token XML yang tidak pulih")
                 if (translated.contains("BATAS_BARIS", ignoreCase = true)) problems.add("Pemisah batch bocor ke hasil")
-                if (source == translated && source.lowercase() !in dictionary && source.lowercase() !in names) {
+                if (source == translated && source.lowercase() !in dictionary && source !in names) {
                     val plain = rpgmCode.replace(source, "")
                     if (untranslatedScript.containsMatchIn(plain)) problems.add("Tidak berubah (sama persis dengan ASLI)")
                 }
@@ -227,7 +227,7 @@ internal object ManualReportChecker {
         return if (issues.isEmpty()) {
             "LAPORAN PENGECEKAN manual.txt (0 baris perlu dicek)\n\nTidak ada masalah.\n"
         } else {
-            "LAPORAN PENGECEKAN manual.txt (" + issues.size + " baris perlu dicek)\n\n" + issues.joinToString("\n")
+            "LAPORAN PENGECEKAN manual.txt (" + issues.size + " baris perlu dicek)\n" + "=".repeat(55) + "\n\n" + issues.joinToString("\n")
         }
     }
 }
