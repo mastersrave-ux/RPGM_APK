@@ -154,7 +154,7 @@ ASLI: First line
 Second line
 ARTI: """
         assertEquals(
-            setOf("Map002.json" to "First line\\nSecond line"),
+            setOf("Map002.json" to "First line\nSecond line"),
             ManualFailureCodec.knownEntries(report)
         )
     }
