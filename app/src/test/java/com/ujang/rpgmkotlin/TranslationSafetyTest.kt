@@ -44,3 +44,68 @@ class TranslationSafetyTest {
         assertFalse(JsonDepthValidator.isSafe("""{"a":"unfinished}""", 10))
     }
 }
+
+class PluginJsTranslationCodecTest {
+    @Test fun uncheckedAndSkipEntriesAreNotImported() {
+        val report = "TX_0000 ||| Are you sure?\\nSKIP_TX_0001 ||| OpenMenu\\nTX_0002 ||| Welcome!"
+        assertEquals(
+            mapOf("TX_0000" to "Are you sure?", "TX_0002" to "Welcome!"),
+            PluginJsTranslationCodec.parseSelected(report)
+        )
+    }
+
+    @Test fun importKeepsIndicesWhenEarlierStringsAreNotSelected() {
+        val source = """const command = "OpenMenu"; const message = "Are you sure?";"""
+        val translated = PluginJsTranslationCodec.apply(
+            source,
+            mapOf("TX_0001" to "Apakah kamu yakin?")
+        )
+        assertEquals(
+            """const command = "OpenMenu"; const message = "Apakah kamu yakin?";""",
+            translated
+        )
+    }
+
+    @Test fun duplicateTextInDifferentLiteralsKeepsSeparateIndices() {
+        val source = """const first = "Hello"; const second = "Hello";"""
+        val translated = PluginJsTranslationCodec.apply(
+            source,
+            mapOf("TX_0000" to "Halo", "TX_0001" to "Hai")
+        )
+        assertEquals("""const first = "Halo"; const second = "Hai";""", translated)
+    }
+
+    @Test fun commentsDoNotConsumeIndicesAndUnselectedLiteralsStayExact() {
+        val source = """// "comment string"
+const key = "hp_gauge";
+const text = 'Open the door';"""
+        val translated = PluginJsTranslationCodec.apply(
+            source,
+            mapOf("TX_0001" to "Buka pintu")
+        )
+        assertEquals(
+            """// "comment string"
+const key = "hp_gauge";
+const text = 'Buka pintu';""",
+            translated
+        )
+    }
+
+    @Test fun translationEscapesQuoteAndBackslashForOriginalQuoteStyle() {
+        val source = """const text = "Hello"; const other = 'Hi';"""
+        val translated = PluginJsTranslationCodec.apply(
+            source,
+            mapOf("TX_0000" to """Dia berkata "ya" \\ aman""", "TX_0001" to "It's fine")
+        )
+        assertEquals(
+            """const text = "Dia berkata \\"ya\\" \\\\ aman"; const other = 'It\\'s fine';""",
+            translated
+        )
+    }
+
+    @Test fun availableKeysIncludeNonCandidateStringLiterals() {
+        val source = """const command = "OpenMenu"; const text = "Are you sure?";"""
+        assertEquals(setOf("TX_0000", "TX_0001"), PluginJsTranslationCodec.availableKeys(source))
+    }
+}
+
