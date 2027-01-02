@@ -114,21 +114,16 @@ internal class JsonTranslationWorker(
             val prefKey = "idx_" + (projectUri + "|" + name).hashCode().toUInt().toString(16)
             val stateText = stateFile?.let { storage.readText(it)?.trim() }
             val savedIndex = if (checkpoint != null) {
-                val parts = stateText?.split("|")
-                val parsedIndex = parts?.getOrNull(0)?.toIntOrNull()
-                val savedHash = parts?.getOrNull(1)
-                val currentHash = sha256(jsonText)
-                if (parsedIndex != null && savedHash != null && savedHash == currentHash) {
-                    parsedIndex
-                } else {
+                val verifiedIndex = CheckpointStateCodec.decode(stateText, jsonText, targets.size)
+                if (verifiedIndex == null) {
                     onLog(
                         if (stateText?.contains("|") == true)
-                            "[CHECKPOINT] $name: identitas isi checkpoint tidak cocok/tidak valid; mulai dari 0 agar tidak ada teks terlewati."
+                            "[CHECKPOINT] $name: identitas isi/indeks checkpoint tidak cocok atau tidak valid; mulai dari 0 agar tidak ada teks terlewati."
                         else
                             "[CHECKPOINT] $name: format checkpoint lama belum memiliki verifikasi isi; mulai dari 0 agar tidak ada teks terlewati."
                     )
                     0
-                }
+                } else verifiedIndex
             } else {
                 if (checkpointPrefs.contains(prefKey)) checkpointPrefs.edit().remove(prefKey).commit()
                 null
@@ -168,7 +163,7 @@ internal class JsonTranslationWorker(
                     ?: throw IllegalStateException("File checkpoint $name tidak ditemukan setelah disimpan.")
                 val checkpointText = storage.readText(savedCheckpoint)
                     ?: throw IllegalStateException("Isi checkpoint $name tidak dapat dibaca untuk verifikasi identitas.")
-                val checkpointState = "$index|${sha256(checkpointText)}"
+                val checkpointState = CheckpointStateCodec.encode(index, checkpointText)
                 if (!storage.writeCheckpointIndex(checkpointFolder, "$name.state", checkpointState)) {
                     throw IllegalStateException("Indeks/identitas checkpoint $name gagal disimpan ke temp_checkpoint pada teks $index. Checkpoint JSON dipertahankan; proses dihentikan agar posisi tidak hilang.")
                 }
