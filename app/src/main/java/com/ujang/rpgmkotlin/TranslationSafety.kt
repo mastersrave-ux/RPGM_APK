@@ -218,14 +218,14 @@ internal object ManualReportChecker {
             if (problems.isNotEmpty()) {
                 issues.add(
                     "### " + (index + 1) + " | " + entry.filename + "\n" +
-                        "MASALAH : " + problems.joinToString("; ") + "\n" +
+                        "MASALAH : " + problems.joinToString(", ") + "\n" +
                         "ASLI    : " + entry.source + "\n" +
                         "ARTI    : " + entry.translation + "\n"
                 )
             }
         }
         return if (issues.isEmpty()) {
-            "LAPORAN PENGECEKAN manual.txt (0 baris perlu dicek)\n\nTidak ada masalah.\n"
+            "Tidak ada masalah.\n"
         } else {
             "LAPORAN PENGECEKAN manual.txt (" + issues.size + " baris perlu dicek)\n" + "=".repeat(55) + "\n\n" + issues.joinToString("\n")
         }
