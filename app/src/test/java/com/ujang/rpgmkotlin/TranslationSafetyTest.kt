@@ -195,7 +195,7 @@ ARTI: Halo world"""
     @Test fun reportsXmlTokenAndBatchMarkerLeak() {
         val manual = """### 1 | Map001.json
 ASLI: Hello
-ARTI: <token>Halo</token>
+ARTI: <x id="1"/> Halo
 
 ### 2 | Map001.json
 ASLI: Welcome
@@ -226,6 +226,21 @@ ARTI: Harold"""
 ASLI: Are you sure?
 ARTI: Are you sure?"""
         assertTrue(ManualReportChecker.createReport(manual).contains("Tidak berubah (sama persis dengan ASLI)"))
+    }
+
+
+    @Test fun rpgmCodeComparisonIgnoresTokenOrderLikePythonBaseline() {
+        val manual = """### 1 | Map001.json
+ASLI: \\C[2]Hello \\N[1]
+ARTI: \\N[1]Halo \\C[2]"""
+        assertFalse(ManualReportChecker.createReport(manual).contains("Kode RPG Maker berubah/hilang"))
+    }
+
+    @Test fun unrelatedXmlTagsAreNotMistakenForLeftoverProtectedTokens() {
+        val manual = """### 1 | Map001.json
+ASLI: Welcome
+ARTI: <b>Selamat datang</b>"""
+        assertFalse(ManualReportChecker.createReport(manual).contains("Ada token XML yang tidak pulih"))
     }
 
     @Test fun parserKeepsMultilineSourceAsOneEntry() {
