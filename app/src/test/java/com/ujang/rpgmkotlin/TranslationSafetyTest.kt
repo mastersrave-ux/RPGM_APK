@@ -181,11 +181,11 @@ ARTI: """
 class ManualReportCheckerTest {
     @Test fun reportsEmptyTranslationAndChangedRpgmCode() {
         val manual = """### 1 | Map001.json
-ASLI: Hello \\C[2]world
+ASLI: Hello \C[2]world
 ARTI:
 
 ### 2 | Map001.json
-ASLI: Hello \\C[2]world
+ASLI: Hello \C[2]world
 ARTI: Halo world"""
         val report = ManualReportChecker.createReport(manual)
         assertTrue(report.contains("Kolom ARTI masih kosong"))
@@ -236,7 +236,7 @@ ARTI: Baris pertama
 Baris kedua"""
         val entries = ManualReportChecker.parse(manual)
         assertEquals(1, entries.size)
-        assertEquals("First line\\nSecond line", entries.single().source)
-        assertEquals("Baris pertama\\nBaris kedua", entries.single().translation)
+        assertEquals("First line\nSecond line", entries.single().source)
+        assertEquals("Baris pertama\nBaris kedua", entries.single().translation)
     }
 }
