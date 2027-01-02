@@ -243,6 +243,17 @@ ARTI: <b>Selamat datang</b>"""
         assertFalse(ManualReportChecker.createReport(manual).contains("Ada token XML yang tidak pulih"))
     }
 
+    @Test fun reportUsesPythonCommaSeparatorForMultipleProblems() {
+        val manual = """### 1 | Map001.json\nASLI: Hello \\C[2]\nARTI: <x id="1"/> BATAS_BARIS"""
+        val report = ManualReportChecker.createReport(manual)
+        assertTrue(report.contains("MASALAH : Kode RPG Maker berubah/hilang, Ada token XML yang tidak pulih, Pemisah batch bocor ke hasil"))
+    }
+
+    @Test fun cleanReportMatchesPythonOutputExactly() {
+        val manual = """### 1 | Map001.json\nASLI: Potion\nARTI: Potion"""
+        assertEquals("Tidak ada masalah.\n", ManualReportChecker.createReport(manual, dictionaryKeys = setOf("Potion")))
+    }
+
     @Test fun parserKeepsMultilineSourceAsOneEntry() {
         val manual = """### 1 | Map001.json
 ASLI: First line
