@@ -18,32 +18,7 @@ internal class ManualFailureStore(
             }
         } else ""
 
-        val known = mutableSetOf<Pair<String, String>>()
-        var activeFilename: String? = null
-        var activeAsliLines: MutableList<String>? = null
-        current.lineSequence().forEach { line ->
-            when {
-                line.startsWith("### ") && "|" in line -> {
-                    activeFilename = line.substringAfter("|").trim()
-                    activeAsliLines = null
-                }
-                line.startsWith("ASLI:") -> {
-                    activeAsliLines = mutableListOf(line.removePrefix("ASLI:").trimEnd())
-                }
-                line.startsWith("ARTI:") -> {
-                    val entryFilename = activeFilename
-                    val source = activeAsliLines?.joinToString("\n")?.trim()
-                    if (entryFilename != null && !source.isNullOrBlank()) {
-                        known.add(entryFilename to source)
-                    }
-                    activeAsliLines = null
-                }
-                activeAsliLines != null -> {
-                    // ASLI dapat berisi beberapa baris; kumpulkan sampai penanda ARTI.
-                    activeAsliLines!!.add(line)
-                }
-            }
-        }
+        val known = ManualFailureCodec.knownEntries(current)
 
         val pending = texts.distinct().filter { it.isNotBlank() && (filename to it.trim()) !in known }
         if (pending.isEmpty()) return true
