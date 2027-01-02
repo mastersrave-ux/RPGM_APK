@@ -154,6 +154,85 @@ internal object CheckpointStateCodec {
     }
 }
 
+
+internal object ManualReportChecker {
+    data class Entry(val filename: String, val source: String, val translation: String)
+    private val rpgmCode = Regex(
+        """(\\ [Tt]\[[^\]]*\]|\\[a-zA-Z]+\[\d+\]|\\[a-zA-Z]+|\\\W|<[^>]+>|%+\d+|\{\d+\})""".replace(" ", "")
+    )
+    private val leftoverXml = Regex("""</?[A-Za-z][^>]*>""")
+    private val untranslatedScript = Regex("[A-Za-z\\u3040-\\u30ff\\u3400-\\u9fff]")
+
+    fun parse(manual: String): List<Entry> {
+        val entries = mutableListOf<Entry>()
+        var filename: String? = null
+        var sourceLines: MutableList<String>? = null
+        var translationLines: MutableList<String>? = null
+        fun finish() {
+            val file = filename
+            val source = sourceLines?.joinToString("\\n")?.trim().orEmpty()
+            val translation = translationLines?.joinToString("\\n")?.trim().orEmpty()
+            if (file != null && source.isNotBlank()) entries.add(Entry(file, source, translation))
+            sourceLines = null
+            translationLines = null
+        }
+        manual.removePrefix("\\uFEFF").lineSequence().forEach { line ->
+            when {
+                line.startsWith("### ") && "|" in line -> {
+                    finish()
+                    filename = line.substringAfter("|").trim()
+                }
+                line.startsWith("ASLI:") && translationLines == null ->
+                    sourceLines = mutableListOf(line.removePrefix("ASLI:").trimStart())
+                line.startsWith("ARTI:") && sourceLines != null ->
+                    translationLines = mutableListOf(line.removePrefix("ARTI:").trimStart())
+                sourceLines != null && translationLines == null -> sourceLines!!.add(line)
+                translationLines != null -> translationLines!!.add(line)
+            }
+        }
+        finish()
+        return entries
+    }
+
+    fun createReport(manual: String, dictionaryKeys: Set<String> = emptySet(), characterNames: Set<String> = emptySet()): String {
+        val issues = mutableListOf<String>()
+        val dictionary = dictionaryKeys.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
+        val names = characterNames.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
+        parse(manual).forEachIndexed { index, entry ->
+            val source = entry.source.trim()
+            val translated = entry.translation.trim()
+            val problems = mutableListOf<String>()
+            if (translated.isEmpty()) {
+                problems.add("Kolom ARTI masih kosong")
+            } else {
+                val expectedCodes = rpgmCode.findAll(source).map { it.value }.toList()
+                val actualCodes = rpgmCode.findAll(translated).map { it.value }.toList()
+                if (expectedCodes != actualCodes) problems.add("Kode RPG Maker berubah/hilang")
+                if (leftoverXml.containsMatchIn(translated)) problems.add("Ada token XML yang tidak pulih")
+                if (translated.contains("BATAS_BARIS", ignoreCase = true)) problems.add("Pemisah batch bocor ke hasil")
+                if (source == translated && source.lowercase() !in dictionary && source.lowercase() !in names) {
+                    val plain = rpgmCode.replace(source, "")
+                    if (untranslatedScript.containsMatchIn(plain)) problems.add("Tidak berubah (sama persis dengan ASLI)")
+                }
+            }
+            if (problems.isNotEmpty()) {
+                issues.add(
+                    "### " + (index + 1) + " | " + entry.filename + "\\n" +
+                        "MASALAH : " + problems.joinToString("; ") + "\\n" +
+                        "ASLI    : " + entry.source + "\\n" +
+                        "ARTI    : " + entry.translation + "\\n"
+                )
+            }
+        }
+        return if (issues.isEmpty()) {
+            "LAPORAN PENGECEKAN manual.txt (0 baris perlu dicek)\\n\\nTidak ada masalah.\\n"
+        } else {
+            "LAPORAN PENGECEKAN manual.txt (" + issues.size + " baris perlu dicek)\\n\\n" + issues.joinToString("\\n")
+        }
+    }
+}
+
+
 /**
  * Parses the existing manual failure ledger without merging identical source
  * strings that belong to different RPG Maker files.
