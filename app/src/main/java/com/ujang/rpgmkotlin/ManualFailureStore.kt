@@ -20,7 +20,7 @@ internal class ManualFailureStore(
 
         val known = ManualFailureCodec.knownEntries(current)
 
-        val pending = texts.distinct().filter { it.isNotBlank() && (filename to it.trim()) !in known }
+        val pending = texts.distinctBy { it.trim() }.filter { it.isNotBlank() && (filename to it.trim()) !in known }
         if (pending.isEmpty()) return true
 
         val startNumber = current.lineSequence().count { it.startsWith("### ") } + 1
