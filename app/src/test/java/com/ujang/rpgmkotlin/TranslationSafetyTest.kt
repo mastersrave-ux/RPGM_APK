@@ -254,4 +254,12 @@ Baris kedua"""
         assertEquals("First line\nSecond line", entries.single().source)
         assertEquals("Baris pertama\nBaris kedua", entries.single().translation)
     }
+
+    @Test fun preservesEveryRpgMakerTokenFamilyFromPythonBaseline() {
+        val tokens = """\\T[1] \\V[2] \\N[3] \\C[4] \\! <br> %1 {2}"""
+        val manual = """### 1 | Map001.json
+ASLI: $tokens
+ARTI: $tokens"""
+        assertFalse(ManualReportChecker.createReport(manual).contains("Kode RPG Maker berubah/hilang"))
+    }
 }
