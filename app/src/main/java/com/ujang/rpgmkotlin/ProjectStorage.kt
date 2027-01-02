@@ -213,7 +213,51 @@ internal class ProjectStorage(
             }
             backup?.delete()
         } catch (e: Exception) {
-            if (folder.findFile(name) == null && backup != null) backup.renameTo(name)
+            // Do not assume that a provider's rename/delete succeeded. If the
+            // active file is absent or does not match the staged bytes, restore
+            // the retained original backup and verify the restored content.
+            if (backup != null) {
+                val active = folder.findFile(name)
+                val activeBytes = try {
+                    active?.let { readLimited(it) }
+                } catch (_: Exception) {
+                    null
+                }
+                if (activeBytes == null || !activeBytes.contentEquals(bytes)) {
+                    if (active != null && !active.delete()) {
+                        throw IllegalStateException(
+                            "Pemasangan $name gagal dan file hasil yang rusak tidak dapat dibersihkan. " +
+                                "Backup asli tetap dipertahankan sebagai $backupName.",
+                            e
+                        )
+                    }
+                    val backupBytes = try {
+                        readLimited(backup)
+                    } catch (_: Exception) {
+                        null
+                    }
+                    if (backupBytes == null || !backup.renameTo(name)) {
+                        throw IllegalStateException(
+                            "Pemasangan $name gagal dan backup asli tidak berhasil dipulihkan. " +
+                                "Backup tetap dipertahankan sebagai $backupName.",
+                            e
+                        )
+                    }
+                    val restored = folder.findFile(name)
+                    val restoredBytes = try {
+                        restored?.let { readLimited(it) }
+                    } catch (_: Exception) {
+                        null
+                    }
+                    if (restoredBytes == null || !restoredBytes.contentEquals(backupBytes)) {
+                        throw IllegalStateException(
+                            "Pemulihan $name tidak lolos verifikasi. Periksa backup $backupName.",
+                            e
+                        )
+                    }
+                    diagnostic("[RECOVERY] $name dipulihkan dan diverifikasi setelah kegagalan pemasangan.")
+                }
+            }
             throw e
         } finally {
             folder.findFile(tempName)?.delete()
