@@ -173,7 +173,7 @@ internal object ManualFailureCodec {
                     activeAsliLines = mutableListOf(line.removePrefix("ASLI:").trimEnd())
                 }
                 line.startsWith("ARTI:") -> {
-                    val source = activeAsliLines?.joinToString("\\n")?.trim()
+                    val source = activeAsliLines?.joinToString("\n")?.trim()
                     if (activeFilename != null && !source.isNullOrBlank()) {
                         known.add(activeFilename!! to source)
                     }
