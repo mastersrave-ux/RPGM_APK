@@ -1396,6 +1396,74 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private data class PluginJsCandidate(
+        val key: String,
+        val value: String,
+        val sourceLine: String
+    )
+
+    private fun tampilkanPilihanPluginJs(pluginName: String, candidates: List<PluginJsCandidate>) {
+        if (candidates.isEmpty()) {
+            log("[JS] Tidak ada kandidat teks yang memenuhi filter dasar.")
+            showTaskPopup("Ekstraksi plugin JS", "Tidak ditemukan string yang dapat ditinjau.")
+            return
+        }
+        val container = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(20, 12, 20, 8) }
+        container.addView(TextView(this).apply {
+            text = "Pilih hanya teks yang benar-benar tampil kepada pemain. Semua pilihan awal tidak dicentang demi keamanan. String kode, nama parameter, dan konfigurasi sebaiknya dibiarkan."
+            textSize = 13f
+        })
+        val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val scroll = ScrollView(this)
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val checks = candidates.map { candidate ->
+            CheckBox(this).apply {
+                text = "${candidate.key}  •  ${candidate.value}\nLokasi: ${candidate.sourceLine.take(150)}"
+                textSize = 12f
+                setPadding(0, 6, 0, 6)
+                isChecked = false
+            }.also { list.addView(it) }
+        }
+        scroll.addView(list)
+        controls.addView(Button(this).apply {
+            text = "Pilih semua"
+            isAllCaps = false
+            setOnClickListener { checks.forEach { it.isChecked = true } }
+        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        controls.addView(Button(this).apply {
+            text = "Kosongkan"
+            isAllCaps = false
+            setOnClickListener { checks.forEach { it.isChecked = false } }
+        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        container.addView(controls)
+        container.addView(scroll, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, (resources.displayMetrics.heightPixels * 0.52f).toInt()
+        ))
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Tinjau teks plugin (${candidates.size} kandidat)")
+            .setView(container)
+            .setNegativeButton("Batal", null)
+            .setPositiveButton("Simpan pilihan", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val selected = candidates.filterIndexed { index, _ -> checks[index].isChecked }
+                val report = selected.joinToString("\n") { "${it.key} ||| ${it.value}" }
+                scope.launch {
+                    val saved = withContext(Dispatchers.IO) { simpanLaporan("teks_plugin.txt", report) }
+                    if (saved) {
+                        log("[JS] Tinjauan selesai: ${selected.size}/${candidates.size} teks dipilih dari $pluginName. Hanya pilihan ini yang akan diterjemahkan.")
+                        showTaskPopup("Ekstraksi plugin selesai", "${selected.size} teks dipilih dari ${candidates.size} kandidat. Periksa teks_plugin.txt sebelum menerjemahkan.")
+                    } else {
+                        showTaskPopup("Ekstraksi plugin gagal", "teks_plugin.txt gagal disimpan.")
+                    }
+                }
+                dialog.dismiss()
+            }
+        }
+        dialog.show()
+    }
+
     private fun mulaiEkstrakPluginJs() {
         if (isRunning || projectUri == null) {
             Toast.makeText(this, "Pilih folder proyek terlebih dahulu", Toast.LENGTH_SHORT).show()
@@ -1406,39 +1474,34 @@ class MainActivity : AppCompatActivity() {
         startTranslationKeepAlive()
         scope.launch {
             try {
-                withContext(Dispatchers.IO) {
-                    val root = getProjectRoot() ?: return@withContext
+                val extracted = withContext(Dispatchers.IO) {
+                    val root = getProjectRoot() ?: throw IllegalStateException("Folder proyek tidak tersedia.")
                     val files = mutableListOf<DocumentFile>()
                     semuaFile(root, files)
-                    val output = mutableListOf<String>()
-                    val literal = Regex("""(["'])(.*?)(?<!\\)\1""")
-                    var stringIndex = 0
-                    // Ekstraksi dan impor harus memakai file plugin yang sama agar nomor TX_ tidak bergeser.
+                    // Indeks mencakup semua literal non-komentar agar TX_ tetap cocok saat impor.
                     val plugin = files.firstOrNull { it.name == "CNTL_TranslationOverride.js" }
-                    if (plugin == null) {
-                        log("[JS] CNTL_TranslationOverride.js tidak ditemukan.")
-                        return@withContext
-                    }
-                    if (plugin.length() > 4_000_000L) {
-                        throw IllegalStateException("File plugin terlalu besar (maksimal 4 MB) untuk ekstraksi aman.")
-                    }
+                        ?: throw IllegalStateException("CNTL_TranslationOverride.js tidak ditemukan.")
+                    if (plugin.length() > 4_000_000L) throw IllegalStateException("File plugin terlalu besar (maksimal 4 MB) untuk ekstraksi aman.")
                     val source = bacaFile(plugin) ?: throw IllegalStateException("Plugin tidak dapat dibaca.")
-                    source.lineSequence().forEachIndexed { _, line ->
+                    val literal = Regex("""(["'])(.*?)(?<!\\)\\1""")
+                    val candidates = mutableListOf<PluginJsCandidate>()
+                    var stringIndex = 0
+                    source.lineSequence().forEach { line ->
                         val trimmed = line.trim()
-                        if (trimmed.startsWith("//") || trimmed.startsWith("/*") || trimmed.startsWith("*")) return@forEachIndexed
+                        if (trimmed.startsWith("//") || trimmed.startsWith("/*") || trimmed.startsWith("*")) return@forEach
                         literal.findAll(line).forEach { match ->
                             val index = stringIndex++
                             val value = match.groupValues[2].trim()
                             if (value.length >= 3 && Regex("[A-Za-z]{2}").containsMatchIn(value) &&
                                 value !in setOf("use strict", "true", "false", "undefined", "function", "return", "this", "null", "NaN") &&
                                 !value.startsWith("img/") && !value.startsWith("audio/")) {
-                                output.add("TX_${index.toString().padStart(4, '0')} ||| $value")
+                                candidates.add(PluginJsCandidate("TX_${index.toString().padStart(4, '0')}", value, line.trim()))
                             }
                         }
                     }
-                    simpanLaporan("teks_plugin.txt", output.joinToString("\n"))
-                    log("[JS] Ekstraksi selesai dari ${plugin.name}: ${output.size} teks ditemukan.")
+                    plugin.name.orEmpty() to candidates
                 }
+                tampilkanPilihanPluginJs(extracted.first, extracted.second)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
