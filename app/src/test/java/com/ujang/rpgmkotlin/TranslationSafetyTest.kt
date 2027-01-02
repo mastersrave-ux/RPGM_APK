@@ -273,4 +273,21 @@ ASLI: $tokens
 ARTI: $tokens"""
         assertFalse(ManualReportChecker.createReport(manual).contains("Kode RPG Maker berubah/hilang"))
     }
+
+    @Test fun leftoverProtectedTokenDetectionIsCaseInsensitiveLikePython() {
+        val manual = """### 1 | Map001.json
+ASLI: Welcome
+ARTI: <X ID=2/> Selamat datang"""
+        assertTrue(ManualReportChecker.createReport(manual).contains("Ada token XML yang tidak pulih"))
+    }
+
+    @Test fun unchangedDictionaryEntryIsExemptRegardlessOfKeyCase() {
+        val manual = """### 1 | Map001.json
+ASLI: POTION
+ARTI: POTION"""
+        assertEquals(
+            "Tidak ada masalah.\\n",
+            ManualReportChecker.createReport(manual, dictionaryKeys = setOf("Potion"))
+        )
+    }
 }
