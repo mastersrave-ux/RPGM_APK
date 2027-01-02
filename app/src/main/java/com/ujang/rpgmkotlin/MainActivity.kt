@@ -1064,9 +1064,7 @@ class MainActivity : AppCompatActivity() {
                     if (!writeTextFile(root, "cek_manual.txt", report)) {
                         throw IllegalStateException("cek_manual.txt gagal ditulis atau verifikasi isi gagal.")
                     }
-                    ManualReportChecker.parse(manual).count { it.translation.isBlank() }.let {
-                        ManualReportChecker.parse(manual).size
-                    }
+                    ManualReportChecker.parse(manual).size
                 }
                 log("[MANUAL CHECK] Pemeriksaan selesai. Total entri: $count. Laporan: cek_manual.txt")
                 showTaskPopup(
