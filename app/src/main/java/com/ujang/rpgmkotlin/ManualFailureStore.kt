@@ -27,7 +27,7 @@ internal class ManualFailureStore(
         val extra = pending.mapIndexed { index, text ->
             "### ${startNumber + index} | $filename\nASLI: $text\nARTI: "
         }.joinToString("\n\n")
-        val updated = current.trimEnd() + if (current.isBlank()) extra else "\n\n$extra"
+        val updated = ManualFailureCodec.appendText(current, extra)
 
         return try {
             val root = storage.root() ?: return false
