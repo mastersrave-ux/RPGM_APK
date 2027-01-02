@@ -176,3 +176,67 @@ ARTI: """
         )
     }
 }
+
+
+class ManualReportCheckerTest {
+    @Test fun reportsEmptyTranslationAndChangedRpgmCode() {
+        val manual = """### 1 | Map001.json
+ASLI: Hello \\C[2]world
+ARTI:
+
+### 2 | Map001.json
+ASLI: Hello \\C[2]world
+ARTI: Halo world"""
+        val report = ManualReportChecker.createReport(manual)
+        assertTrue(report.contains("Kolom ARTI masih kosong"))
+        assertTrue(report.contains("Kode RPG Maker berubah/hilang"))
+    }
+
+    @Test fun reportsXmlTokenAndBatchMarkerLeak() {
+        val manual = """### 1 | Map001.json
+ASLI: Hello
+ARTI: <token>Halo</token>
+
+### 2 | Map001.json
+ASLI: Welcome
+ARTI: BATAS_BARIS Selamat datang"""
+        val report = ManualReportChecker.createReport(manual)
+        assertTrue(report.contains("Ada token XML yang tidak pulih"))
+        assertTrue(report.contains("Pemisah batch bocor ke hasil"))
+    }
+
+    @Test fun unchangedDictionaryAndCharacterNamesAreNotFlagged() {
+        val manual = """### 1 | Map001.json
+ASLI: Potion
+ARTI: Potion
+
+### 2 | Map001.json
+ASLI: Harold
+ARTI: Harold"""
+        val report = ManualReportChecker.createReport(
+            manual,
+            dictionaryKeys = setOf("Potion"),
+            characterNames = setOf("Harold")
+        )
+        assertTrue(report.contains("Tidak ada masalah."))
+    }
+
+    @Test fun unchangedEnglishSentenceIsFlagged() {
+        val manual = """### 1 | Map001.json
+ASLI: Are you sure?
+ARTI: Are you sure?"""
+        assertTrue(ManualReportChecker.createReport(manual).contains("Tidak berubah (sama persis dengan ASLI)"))
+    }
+
+    @Test fun parserKeepsMultilineSourceAsOneEntry() {
+        val manual = """### 1 | Map001.json
+ASLI: First line
+Second line
+ARTI: Baris pertama
+Baris kedua"""
+        val entries = ManualReportChecker.parse(manual)
+        assertEquals(1, entries.size)
+        assertEquals("First line\\nSecond line", entries.single().source)
+        assertEquals("Baris pertama\\nBaris kedua", entries.single().translation)
+    }
+}
