@@ -3156,16 +3156,15 @@ class MainActivity : AppCompatActivity() {
                     val source = root.findFile("game_messages.csv")
                         ?: throw IllegalStateException("game_messages.csv tidak ditemukan di folder proyek.")
                     val result = root.findFile("hasil_csv")?.findFile("game_messages.csv")
+                        ?: throw IllegalStateException("Hasil CSV belum tersedia. Jalankan Translate CSV terlebih dahulu sebelum mencari atau mengedit terjemahan.")
                     val sourceText = bacaFile(source) ?: throw IllegalStateException("CSV asli tidak terbaca.")
                     val originalRows = parseCsv(sourceText.removePrefix("\uFEFF"))
                     if (originalRows.isEmpty()) throw IllegalStateException("CSV asli kosong.")
                     val column = originalRows[0].indexOfFirst { it.trim().equals("en", ignoreCase = true) }
                     if (column < 0) throw IllegalStateException("Kolom en tidak ditemukan.")
-                    val translatedRows = result?.let {
-                        val text = bacaFile(it) ?: throw IllegalStateException("Hasil CSV tidak terbaca.")
-                        parseCsv(text.removePrefix("\uFEFF"))
-                    }
-                    if (translatedRows != null && translatedRows.size != originalRows.size) {
+                    val translatedText = bacaFile(result) ?: throw IllegalStateException("Hasil CSV tidak terbaca.")
+                    val translatedRows = parseCsv(translatedText.removePrefix("\uFEFF"))
+                    if (translatedRows.size != originalRows.size) {
                         throw IllegalStateException("Jumlah baris CSV asli dan hasil berbeda. Penyuntingan dibatalkan.")
                     }
                     val needle = query.lowercase(java.util.Locale.ROOT)
@@ -3173,11 +3172,11 @@ class MainActivity : AppCompatActivity() {
                     for (index in 1 until originalRows.size) {
                         val originalRow = originalRows[index]
                         val original = originalRow.getOrNull(column) ?: continue
-                        val translated = translatedRows?.getOrNull(index)?.getOrNull(column)
+                        val translated = translatedRows.getOrNull(index)?.getOrNull(column)
                         if (listOfNotNull(original, translated).joinToString("\n")
                                 .lowercase(java.util.Locale.ROOT).contains(needle)) {
                             val key = originalRow.getOrNull(3)?.takeIf { it.isNotBlank() } ?: "Baris " + (index + 1)
-                            found.add(CsvSearchHit(key, original, translated ?: "", index))
+                            found.add(CsvSearchHit(key, original, translated.orEmpty(), index))
                             if (found.size >= 200) break
                         }
                     }
@@ -3299,15 +3298,15 @@ class MainActivity : AppCompatActivity() {
                     }
                     var cacheSaved = true
                     try {
-                        val cacheFile = root.findFile("cache_csv.json")
+                        val cacheFile = root.findFile("cache_csv_android.json")
                         val cacheText = cacheFile?.let { bacaFile(it) }
                         val cache = if (cacheText.isNullOrBlank()) com.google.gson.JsonObject()
                             else com.google.gson.JsonParser.parseString(cacheText).asJsonObject
                         cache.addProperty(hit.original, translated)
-                        cacheSaved = writeTextFile(root, "cache_csv.json", gson.toJson(cache))
+                        cacheSaved = writeTextFile(root, "cache_csv_android.json", gson.toJson(cache))
                     } catch (cacheError: Exception) {
                         cacheSaved = false
-                        log("[CSV] Hasil sudah tersimpan, tetapi cache_csv.json gagal diperbarui: " + cacheError.message)
+                        log("[CSV] Hasil sudah tersimpan, tetapi cache_csv_android.json gagal diperbarui: " + cacheError.message)
                     }
                     if (!cacheSaved) {
                         log("[CSV WARNING] Hasil CSV tersimpan dan terverifikasi; cache belum diperbarui.")
