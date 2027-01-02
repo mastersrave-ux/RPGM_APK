@@ -286,7 +286,7 @@ ARTI: <X ID=2/> Selamat datang"""
 ASLI: POTION
 ARTI: POTION"""
         assertEquals(
-            "Tidak ada masalah.\\n",
+            "Tidak ada masalah.\n",
             ManualReportChecker.createReport(manual, dictionaryKeys = setOf("Potion"))
         )
     }
