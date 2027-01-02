@@ -2740,10 +2740,7 @@ class MainActivity : AppCompatActivity() {
                     if (plugin == null) { log("[!] CNTL_TranslationOverride.js tidak ditemukan"); return@withContext }
                     val txt = readTextFile("teks_plugin.txt")
                     if (txt.isNullOrBlank()) { log("[!] teks_plugin.txt kosong/tidak ditemukan"); return@withContext }
-                    val map = txt.lineSequence().mapNotNull {
-                        val p = it.split(" ||| ", limit = 2)
-                        if (p.size == 2 && Regex("^TX_\\d+$").matches(p[0])) p[0] to p[1] else null
-                    }.toMap()
+                    val map = PluginJsTranslationCodec.parseSelected(txt)
                     if (map.isEmpty()) {
                         log("[JS] Tidak ada teks terpilih untuk diimpor. File plugin tetap tidak diubah.")
                         return@withContext
@@ -2757,22 +2754,12 @@ class MainActivity : AppCompatActivity() {
                     if (sha256PluginSource(original) != expectedSourceHash) {
                         throw IllegalStateException("Plugin berubah sejak ekstraksi. Impor dibatalkan agar teks tidak tertukar. Ekstrak ulang dan tinjau kembali pilihan.")
                     }
-                    // Sidik SHA-256 memastikan file plugin identik dengan sumber saat pemilihan.
-                    val regex = Regex("""(["'])(.*?)(?<!\\)\1""")
-                    val availableKeys = mutableSetOf<String>()
-                    var scanIndex = 0
-                    original.split("\n").forEach { line ->
-                        val trimmed = line.trim()
-                        if (trimmed.startsWith("//") || trimmed.startsWith("/*") || trimmed.startsWith("*")) return@forEach
-                        regex.findAll(line).forEach {
-                            availableKeys.add("TX_" + scanIndex.toString().padStart(4, '0'))
-                            scanIndex++
-                        }
-                    }
+                    // SHA-256 checks exact source identity; key check is retained as a second guard.
+                    val availableKeys = PluginJsTranslationCodec.availableKeys(original)
                     val missingKeys = map.keys.filterNot { it in availableKeys }
                     if (missingKeys.isNotEmpty()) {
                         throw IllegalStateException(
-                            "Plugin berubah sejak ekstraksi; ${missingKeys.size} indeks TX tidak ditemukan. Ekstrak ulang dan tinjau teks lagi. File asli tidak diubah."
+                            "Indeks TX tidak cocok dengan plugin. Impor dibatalkan dan file asli tidak diubah."
                         )
                     }
                     // Jangan memakai .bak lama yang mungkin berasal dari versi plugin sebelumnya.
@@ -2794,20 +2781,7 @@ class MainActivity : AppCompatActivity() {
                         throw IllegalStateException("Verifikasi backup plugin gagal. File asli tidak diubah.")
                     }
 
-                                        var index = 0
-                    val updated = original.split("\n").joinToString("\n") { line ->
-                        val trimmed = line.trim()
-                        if (trimmed.startsWith("//") || trimmed.startsWith("/*") || trimmed.startsWith("*")) line
-                        else regex.replace(line) { match ->
-                            val key = "TX_" + index.toString().padStart(4, '0')
-                            index++
-                            val value = map[key]
-                            if (value == null) match.value else {
-                                val quote = match.groupValues[1]
-                                quote + value.replace("\\", "\\\\").replace(quote, "\\$quote") + quote
-                            }
-                        }
-                    }
+                    val updated = PluginJsTranslationCodec.apply(original, map)
                     val written = contentResolver.openOutputStream(plugin.uri, "wt")?.use {
                         it.write(updated.toByteArray(Charsets.UTF_8))
                         true
