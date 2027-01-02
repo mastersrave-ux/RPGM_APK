@@ -159,6 +159,17 @@ internal object CheckpointStateCodec {
  * strings that belong to different RPG Maker files.
  */
 internal object ManualFailureCodec {
+    fun appendText(current: String, extra: String): String {
+        if (current.isEmpty()) return extra
+        val separator = when {
+            current.endsWith("\n\n") -> ""
+            current.endsWith("\n") -> "\n"
+            else -> "\n\n"
+        }
+        return current + separator + extra
+    }
+
+    fun knownEntries(current: String): Set<Pair<String, String>> {
     fun knownEntries(current: String): Set<Pair<String, String>> {
         val known = mutableSetOf<Pair<String, String>>()
         var activeFilename: String? = null
