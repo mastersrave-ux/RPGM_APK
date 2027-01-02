@@ -170,7 +170,6 @@ internal object ManualFailureCodec {
     }
 
     fun knownEntries(current: String): Set<Pair<String, String>> {
-    fun knownEntries(current: String): Set<Pair<String, String>> {
         val known = mutableSetOf<Pair<String, String>>()
         var activeFilename: String? = null
         var activeAsliLines: MutableList<String>? = null
