@@ -109,3 +109,26 @@ const text = 'Buka pintu';""",
     }
 }
 
+
+class CheckpointStateCodecTest {
+    @Test fun checkpointIndexIsAcceptedOnlyForMatchingContent() {
+        val json = """{"items":[1,2]}"""
+        val state = CheckpointStateCodec.encode(2, json)
+        assertEquals(2, CheckpointStateCodec.decode(state, json, 2))
+        assertEquals(null, CheckpointStateCodec.decode(state, """{"items":[1,2,3]}""", 3))
+    }
+
+    @Test fun checkpointRejectsMalformedOrOutOfRangeState() {
+        val json = """{"items":[]}"""
+        assertEquals(null, CheckpointStateCodec.decode(null, json, 4))
+        assertEquals(null, CheckpointStateCodec.decode("bad", json, 4))
+        assertEquals(null, CheckpointStateCodec.decode("5|" + "a".repeat(64), json, 4))
+        assertEquals(null, CheckpointStateCodec.decode("-1|" + "a".repeat(64), json, 4))
+        assertEquals(null, CheckpointStateCodec.decode("1|not-a-hash", json, 4))
+    }
+
+    @Test fun checkpointAcceptsLastValidIndex() {
+        val json = """{"done":true}"""
+        assertEquals(4, CheckpointStateCodec.decode(CheckpointStateCodec.encode(4, json), json, 4))
+    }
+}
