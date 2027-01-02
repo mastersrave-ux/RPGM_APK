@@ -134,6 +134,23 @@ class CheckpointStateCodecTest {
 }
 
 class ManualFailureCodecTest {
+    @Test fun appendingPreservesExistingTrailingWhitespaceExactly() {
+        val current = "Existing manual entry\nARTI:   \n  "
+        val extra = "### 2 | Map002.json\nASLI: New text\nARTI: "
+        assertEquals(current + "\n\n" + extra, ManualFailureCodec.appendText(current, extra))
+    }
+
+    @Test fun appendingUsesOnlyOneBlankSeparatorWhenAlreadyPresent() {
+        val current = "Existing entry\n\n"
+        val extra = "### 2 | Map002.json\nASLI: New text\nARTI: "
+        assertEquals(current + extra, ManualFailureCodec.appendText(current, extra))
+    }
+
+    @Test fun appendingToEmptyReportReturnsEntryWithoutPrefix() {
+        val extra = "### 1 | Map002.json\nASLI: New text\nARTI: "
+        assertEquals(extra, ManualFailureCodec.appendText("", extra))
+    }
+
     @Test fun identicalTextInDifferentFilesRemainsSeparate() {
         val report = """### 1 | Map001.json
 ASLI: Hello
