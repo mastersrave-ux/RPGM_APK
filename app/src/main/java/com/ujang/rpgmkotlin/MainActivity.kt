@@ -3274,6 +3274,7 @@ class MainActivity : AppCompatActivity() {
                         ?: throw IllegalStateException("CSV asli tidak terbaca.")).removePrefix("\uFEFF"))
                     val resultRows = parseCsv((bacaFile(outputFile)
                         ?: throw IllegalStateException("Hasil CSV tidak terbaca.")).removePrefix("\uFEFF"))
+                        .map { it.toMutableList() }.toMutableList()
                     if (originalRows.isEmpty() || resultRows.size != originalRows.size) {
                         throw IllegalStateException("Jumlah baris CSV asli dan hasil berbeda. File tidak diubah.")
                     }
