@@ -98,7 +98,7 @@ const text = 'Buka pintu';""",
             mapOf("TX_0000" to """Dia berkata "ya" \\ aman""", "TX_0001" to "It's fine")
         )
         assertEquals(
-            """const text = "Dia berkata \\"ya\\" \\\\ aman"; const other = 'It\\'s fine';""",
+            """const text = "Dia berkata \"ya\" \\\\ aman"; const other = 'It\'s fine';""",
             translated
         )
     }
