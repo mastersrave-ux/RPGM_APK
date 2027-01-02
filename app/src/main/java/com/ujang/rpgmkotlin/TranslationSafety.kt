@@ -153,3 +153,35 @@ internal object CheckpointStateCodec {
         return digest.joinToString("") { "%02x".format(it) }
     }
 }
+
+/**
+ * Parses the existing manual failure ledger without merging identical source
+ * strings that belong to different RPG Maker files.
+ */
+internal object ManualFailureCodec {
+    fun knownEntries(current: String): Set<Pair<String, String>> {
+        val known = mutableSetOf<Pair<String, String>>()
+        var activeFilename: String? = null
+        var activeAsliLines: MutableList<String>? = null
+        current.lineSequence().forEach { line ->
+            when {
+                line.startsWith("### ") && "|" in line -> {
+                    activeFilename = line.substringAfter("|").trim()
+                    activeAsliLines = null
+                }
+                line.startsWith("ASLI:") -> {
+                    activeAsliLines = mutableListOf(line.removePrefix("ASLI:").trimEnd())
+                }
+                line.startsWith("ARTI:") -> {
+                    val source = activeAsliLines?.joinToString("\\n")?.trim()
+                    if (activeFilename != null && !source.isNullOrBlank()) {
+                        known.add(activeFilename!! to source)
+                    }
+                    activeAsliLines = null
+                }
+                activeAsliLines != null -> activeAsliLines!!.add(line)
+            }
+        }
+        return known
+    }
+}
