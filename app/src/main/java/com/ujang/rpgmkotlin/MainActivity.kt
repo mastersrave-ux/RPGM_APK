@@ -2748,7 +2748,7 @@ class MainActivity : AppCompatActivity() {
                     val original = bacaFile(plugin) ?: throw IllegalStateException("Plugin asli tidak dapat dibaca.")
                     // Pastikan TXT dibuat dari versi plugin yang sama. Jika indeks bergeser,
                     // batalkan sebelum membuat backup atau menulis file agar string lain tidak tertukar.
-                    val indexRegex = Regex("""(["'])(.*?)(?<!\\)\\1""")
+                    val regex = Regex("""(["'])(.*?)(?<!\\)\1""")
                     val availableKeys = mutableSetOf<String>()
                     var scanIndex = 0
                     original.split("\\n").forEach { line ->
@@ -2784,8 +2784,7 @@ class MainActivity : AppCompatActivity() {
                         throw IllegalStateException("Verifikasi backup plugin gagal. File asli tidak diubah.")
                     }
 
-                    val regex = Regex("""(["'])(.*?)(?<!\\)\1""")
-                    var index = 0
+                                        var index = 0
                     val updated = original.split("\n").joinToString("\n") { line ->
                         val trimmed = line.trim()
                         if (trimmed.startsWith("//") || trimmed.startsWith("/*") || trimmed.startsWith("*")) line
