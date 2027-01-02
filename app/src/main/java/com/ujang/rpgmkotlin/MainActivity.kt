@@ -438,6 +438,7 @@ class MainActivity : AppCompatActivity() {
         action(jsonPage, "Pengaturan Model Gemini") { showGeminiModelSettings() }
         action(jsonPage, "Pengaturan Penerjemah Manual") { showManualTranslatorSettings() }
         action(jsonPage, "Pasang manual.txt ke Folder hasil") { mulaiPasangManual() }
+        action(jsonPage, "Periksa manual.txt → cek_manual.txt") { mulaiCekManual() }
 
         // Tab 2 — Plugin JS
         val jsPage = makePage()
@@ -1031,6 +1032,55 @@ class MainActivity : AppCompatActivity() {
             } finally {
                 isRunning = false
                 stopTranslationKeepAlive()
+            }
+        }
+    }
+
+    // ===================== CEK MANUAL =====================
+    private fun mulaiCekManual() {
+        if (isRunning) {
+            Toast.makeText(this, "Tunggu proses lain selesai", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (projectUri == null) {
+            Toast.makeText(this, "Pilih folder proyek terlebih dahulu", Toast.LENGTH_SHORT).show()
+            return
+        }
+        isRunning = true
+        scope.launch {
+            try {
+                val count = withContext(Dispatchers.IO) {
+                    val root = getProjectRoot()
+                        ?: throw IllegalStateException("Folder proyek tidak tersedia.")
+                    val manual = readTextFile("manual.txt")
+                        ?: throw IllegalStateException("manual.txt tidak ditemukan di folder utama proyek.")
+                    if (manual.isBlank()) throw IllegalStateException("manual.txt masih kosong.")
+                    if (kamus.isEmpty() || namaKarakter.isEmpty()) loadKeysAndKamus()
+                    val report = ManualReportChecker.createReport(
+                        manual,
+                        dictionaryKeys = kamus.keys.toSet(),
+                        characterNames = namaKarakter.toSet()
+                    )
+                    if (!writeTextFile(root, "cek_manual.txt", report)) {
+                        throw IllegalStateException("cek_manual.txt gagal ditulis atau verifikasi isi gagal.")
+                    }
+                    ManualReportChecker.parse(manual).count { it.translation.isBlank() }.let {
+                        ManualReportChecker.parse(manual).size
+                    }
+                }
+                log("[MANUAL CHECK] Pemeriksaan selesai. Total entri: $count. Laporan: cek_manual.txt")
+                showTaskPopup(
+                    "Pemeriksaan manual.txt selesai",
+                    "Laporan cek_manual.txt sudah dibuat di folder utama proyek. File manual.txt dan file hasil game tidak diubah."
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val detail = e.message ?: e.javaClass.simpleName
+                log("[MANUAL CHECK ERROR] $detail")
+                showTaskPopup("Pemeriksaan manual.txt gagal", detail)
+            } finally {
+                isRunning = false
             }
         }
     }
