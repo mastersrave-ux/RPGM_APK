@@ -2736,13 +2736,35 @@ class MainActivity : AppCompatActivity() {
                     if (txt.isNullOrBlank()) { log("[!] teks_plugin.txt kosong/tidak ditemukan"); return@withContext }
                     val map = txt.lineSequence().mapNotNull {
                         val p = it.split(" ||| ", limit = 2)
-                        if (p.size == 2 && p[0].startsWith("TX_")) p[0] to p[1] else null
+                        if (p.size == 2 && Regex("^TX_\\d+$").matches(p[0])) p[0] to p[1] else null
                     }.toMap()
-                    if (map.isEmpty()) { log("[!] Format teks_plugin.txt tidak sesuai. Ekstrak ulang."); return@withContext }
+                    if (map.isEmpty()) {
+                        log("[JS] Tidak ada teks terpilih untuk diimpor. File plugin tetap tidak diubah.")
+                        return@withContext
+                    }
                     if (plugin.length() > 4_000_000L) {
                         throw IllegalStateException("File plugin terlalu besar (maksimal 4 MB) untuk impor aman.")
                     }
                     val original = bacaFile(plugin) ?: throw IllegalStateException("Plugin asli tidak dapat dibaca.")
+                    // Pastikan TXT dibuat dari versi plugin yang sama. Jika indeks bergeser,
+                    // batalkan sebelum membuat backup atau menulis file agar string lain tidak tertukar.
+                    val indexRegex = Regex("""(["'])(.*?)(?<!\\)\\1""")
+                    val availableKeys = mutableSetOf<String>()
+                    var scanIndex = 0
+                    original.split("\\n").forEach { line ->
+                        val trimmed = line.trim()
+                        if (trimmed.startsWith("//") || trimmed.startsWith("/*") || trimmed.startsWith("*")) return@forEach
+                        indexRegex.findAll(line).forEach {
+                            availableKeys.add("TX_" + scanIndex.toString().padStart(4, '0'))
+                            scanIndex++
+                        }
+                    }
+                    val missingKeys = map.keys.filterNot { it in availableKeys }
+                    if (missingKeys.isNotEmpty()) {
+                        throw IllegalStateException(
+                            "Plugin berubah sejak ekstraksi; ${missingKeys.size} indeks TX tidak ditemukan. Ekstrak ulang dan tinjau teks lagi. File asli tidak diubah."
+                        )
+                    }
                     // Jangan memakai .bak lama yang mungkin berasal dari versi plugin sebelumnya.
                     var backupName = plugin.name + ".bak"
                     var backupSuffix = 2
