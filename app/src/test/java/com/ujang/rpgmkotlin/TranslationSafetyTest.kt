@@ -47,7 +47,7 @@ class TranslationSafetyTest {
 
 class PluginJsTranslationCodecTest {
     @Test fun uncheckedAndSkipEntriesAreNotImported() {
-        val report = "TX_0000 ||| Are you sure?\\nSKIP_TX_0001 ||| OpenMenu\\nTX_0002 ||| Welcome!"
+        val report = "TX_0000 ||| Are you sure?\nSKIP_TX_0001 ||| OpenMenu\nTX_0002 ||| Welcome!"
         assertEquals(
             mapOf("TX_0000" to "Are you sure?", "TX_0002" to "Welcome!"),
             PluginJsTranslationCodec.parseSelected(report)
