@@ -80,12 +80,12 @@ internal object JsonDepthValidator {
  * literals that are intentionally excluded from translation.
  */
 internal object PluginJsTranslationCodec {
-    private val literal = Regex("""(["'])(.*?)(?<!\\\\)\\1""")
+    private val literal = Regex("""(["'])(.*?)(?<!\\)\1""")
 
     fun parseSelected(report: String): Map<String, String> = report.lineSequence()
         .mapNotNull { line ->
             val parts = line.split(" ||| ", limit = 2)
-            if (parts.size == 2 && Regex("^TX_\\\\d+$").matches(parts[0])) {
+            if (parts.size == 2 && Regex("^TX_\\d+$").matches(parts[0])) {
                 parts[0] to parts[1]
             } else null
         }
@@ -94,7 +94,7 @@ internal object PluginJsTranslationCodec {
     fun availableKeys(source: String): Set<String> {
         val keys = mutableSetOf<String>()
         var index = 0
-        source.split("\\n").forEach { line ->
+        source.split("\n").forEach { line ->
             val trimmed = line.trim()
             if (trimmed.startsWith("//") || trimmed.startsWith("/*") || trimmed.startsWith("*")) {
                 return@forEach
@@ -109,7 +109,7 @@ internal object PluginJsTranslationCodec {
 
     fun apply(source: String, translations: Map<String, String>): String {
         var index = 0
-        return source.split("\\n").joinToString("\\n") { line ->
+        return source.split("\n").joinToString("\n") { line ->
             val trimmed = line.trim()
             if (trimmed.startsWith("//") || trimmed.startsWith("/*") || trimmed.startsWith("*")) {
                 line
@@ -121,7 +121,7 @@ internal object PluginJsTranslationCodec {
                     if (translated == null) match.value
                     else {
                         val quote = match.groupValues[1]
-                        quote + translated.replace("\\\\", "\\\\\\\\").replace(quote, "\\\\$quote") + quote
+                        quote + translated.replace("\\", "\\\\").replace(quote, "\\$quote") + quote
                     }
                 }
             }
