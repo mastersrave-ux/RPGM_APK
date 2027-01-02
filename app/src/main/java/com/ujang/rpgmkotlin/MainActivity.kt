@@ -1399,7 +1399,8 @@ class MainActivity : AppCompatActivity() {
     private data class PluginJsCandidate(
         val key: String,
         val value: String,
-        val sourceLine: String
+        val sourceLine: String,
+        val recommended: Boolean
     )
 
     private fun tampilkanPilihanPluginJs(pluginName: String, candidates: List<PluginJsCandidate>) {
@@ -1421,7 +1422,7 @@ class MainActivity : AppCompatActivity() {
                 text = "${candidate.key}  •  ${candidate.value}\nLokasi: ${candidate.sourceLine.take(150)}"
                 textSize = 12f
                 setPadding(0, 6, 0, 6)
-                isChecked = false
+                isChecked = candidate.recommended
             }.also { list.addView(it) }
         }
         scroll.addView(list)
@@ -1447,13 +1448,18 @@ class MainActivity : AppCompatActivity() {
             .create()
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val selected = candidates.filterIndexed { index, _ -> checks[index].isChecked }
-                val report = selected.joinToString("\n") { "${it.key} ||| ${it.value}" }
+                val selectedCount = checks.count { it.isChecked }
+                // Keep every candidate and its original TX index. SKIP_TX_ entries are
+                // ignored by translation/import, so unchecked strings remain unchanged.
+                val report = candidates.mapIndexed { index, candidate ->
+                    val key = if (checks[index].isChecked) candidate.key else "SKIP_${candidate.key}"
+                    "$key ||| ${candidate.value}"
+                }.joinToString("\n")
                 scope.launch {
                     val saved = withContext(Dispatchers.IO) { val root = getProjectRoot(); root != null && writeTextFile(root, "teks_plugin.txt", report) && readTextFile("teks_plugin.txt") == report }
                     if (saved) {
-                        log("[JS] Tinjauan selesai: ${selected.size}/${candidates.size} teks dipilih dari $pluginName. Hanya pilihan ini yang akan diterjemahkan.")
-                        showTaskPopup("Ekstraksi plugin selesai", "${selected.size} teks dipilih dari ${candidates.size} kandidat. Periksa teks_plugin.txt sebelum menerjemahkan.")
+                        log("[JS] Tinjauan selesai: $selectedCount/${candidates.size} teks dipilih dari $pluginName. TX_ terpilih akan diterjemahkan; SKIP_TX_ tetap asli.")
+                        showTaskPopup("Ekstraksi plugin selesai", "$selectedCount dari ${candidates.size} teks dipilih. Hanya yang dicentang diterjemahkan; lainnya tetap dipertahankan.")
                     } else {
                         showTaskPopup("Ekstraksi plugin gagal", "teks_plugin.txt gagal disimpan.")
                     }
@@ -1495,7 +1501,17 @@ class MainActivity : AppCompatActivity() {
                             if (value.length >= 3 && Regex("[A-Za-z]{2}").containsMatchIn(value) &&
                                 value !in setOf("use strict", "true", "false", "undefined", "function", "return", "this", "null", "NaN") &&
                                 !value.startsWith("img/") && !value.startsWith("audio/")) {
-                                candidates.add(PluginJsCandidate("TX_${index.toString().padStart(4, '0')}", value, line.trim()))
+                                val sentenceLike = value.contains(' ') &&
+                                    !Regex("^[A-Za-z][A-Za-z0-9_]*$").matches(value) &&
+                                    (value.any { it in ".?!,:;" } || value.split(Regex("\\s+")).size >= 3)
+                                val commandLike = Regex("^[A-Za-z][A-Za-z0-9_]*$").matches(value) ||
+                                    value.contains('_') && !value.contains(' ')
+                                candidates.add(PluginJsCandidate(
+                                    "TX_${index.toString().padStart(4, '0')}",
+                                    value,
+                                    line.trim(),
+                                    recommended = sentenceLike && !commandLike
+                                ))
                             }
                         }
                     }
