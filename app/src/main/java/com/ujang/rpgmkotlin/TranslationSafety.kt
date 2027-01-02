@@ -227,7 +227,7 @@ internal object ManualReportChecker {
         return if (issues.isEmpty()) {
             "LAPORAN PENGECEKAN manual.txt (0 baris perlu dicek)\n\nTidak ada masalah.\n"
         } else {
-            "LAPORAN PENGECEKAN manual.txt (" + issues.size + " baris perlu dicek)\\n\\n" + issues.joinToString("\n")
+            "LAPORAN PENGECEKAN manual.txt (" + issues.size + " baris perlu dicek)\n\n" + issues.joinToString("\n")
         }
     }
 }
