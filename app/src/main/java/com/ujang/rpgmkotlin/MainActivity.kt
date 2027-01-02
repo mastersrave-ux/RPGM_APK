@@ -2751,10 +2751,10 @@ class MainActivity : AppCompatActivity() {
                     val regex = Regex("""(["'])(.*?)(?<!\\)\1""")
                     val availableKeys = mutableSetOf<String>()
                     var scanIndex = 0
-                    original.split("\\n").forEach { line ->
+                    original.split("\n").forEach { line ->
                         val trimmed = line.trim()
                         if (trimmed.startsWith("//") || trimmed.startsWith("/*") || trimmed.startsWith("*")) return@forEach
-                        indexRegex.findAll(line).forEach {
+                        regex.findAll(line).forEach {
                             availableKeys.add("TX_" + scanIndex.toString().padStart(4, '0'))
                             scanIndex++
                         }
