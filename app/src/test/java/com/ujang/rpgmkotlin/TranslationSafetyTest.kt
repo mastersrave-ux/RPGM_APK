@@ -132,3 +132,30 @@ class CheckpointStateCodecTest {
         assertEquals(4, CheckpointStateCodec.decode(CheckpointStateCodec.encode(4, json), json, 4))
     }
 }
+
+class ManualFailureCodecTest {
+    @Test fun identicalTextInDifferentFilesRemainsSeparate() {
+        val report = """### 1 | Map001.json
+ASLI: Hello
+ARTI: Halo
+
+### 2 | CommonEvents.json
+ASLI: Hello
+ARTI: Hai"""
+        assertEquals(
+            setOf("Map001.json" to "Hello", "CommonEvents.json" to "Hello"),
+            ManualFailureCodec.knownEntries(report)
+        )
+    }
+
+    @Test fun multilineSourceTextIsKeptAsOneEntry() {
+        val report = """### 1 | Map002.json
+ASLI: First line
+Second line
+ARTI: """
+        assertEquals(
+            setOf("Map002.json" to "First line\\nSecond line"),
+            ManualFailureCodec.knownEntries(report)
+        )
+    }
+}
