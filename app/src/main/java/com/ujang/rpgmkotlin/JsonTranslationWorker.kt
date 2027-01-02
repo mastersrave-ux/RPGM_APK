@@ -62,9 +62,20 @@ internal class JsonTranslationWorker(
             storage.recoverBackup(outputFolder, name)
             storage.recoverBackup(checkpointFolder, name)
             storage.recoverBackup(checkpointFolder, "$name.state")
-            if (outputFolder.findFile(name) != null) {
-                onLog("[LEWATI] $name (sudah ada di hasil)")
-                continue
+            val existingOutput = outputFolder.findFile(name)
+            if (existingOutput != null) {
+                // Jangan melewati file hasil hanya karena namanya sudah ada:
+                // proses bisa terputus saat provider SAF menulis file. Pastikan
+                // hasil yang ada masih berupa JSON utuh sebelum dianggap selesai.
+                val existingText = storage.readText(existingOutput)
+                val validExistingOutput = !existingText.isNullOrBlank() &&
+                    JsonDepthValidator.isSafe(existingText, 128) &&
+                    runCatching { JsonParser.parseString(existingText) }.isSuccess
+                if (validExistingOutput) {
+                    onLog("[LEWATI] $name (hasil JSON sudah ada dan valid)")
+                    continue
+                }
+                onLog("[PEMULIHAN] Hasil $name ditemukan tetapi kosong/rusak/tidak valid. File akan diproses ulang dari sumber; file lama diamankan sebagai backup saat hasil baru dipasang.")
             }
 
             val checkpoint = checkpointFolder.findFile(name)
