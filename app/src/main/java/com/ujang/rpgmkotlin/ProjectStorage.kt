@@ -198,18 +198,18 @@ internal class ProjectStorage(
                 }
             }
             if (!temp.renameTo(name)) {
-                backup?.renameTo(name)
+                // Jangan memulihkan backup di sini. Blok catch di bawah adalah
+                // satu-satunya tempat pemulihan agar file lama tidak dipindah
+                // dua kali atau terhapus oleh percobaan pemulihan berulang.
                 throw IllegalStateException("Tidak dapat memasang file baru $name.")
             }
             val installed = folder.findFile(name)
                 ?: throw IllegalStateException("File hasil tidak ditemukan setelah pemasangan: $name.")
             val verified = readLimited(installed)
             if (verified == null || !verified.contentEquals(bytes)) {
-                installed.delete()
-                if (backup != null && !backup.renameTo(name)) {
-                    throw IllegalStateException("Verifikasi $name gagal dan pemulihan backup juga gagal.")
-                }
-                throw IllegalStateException("Verifikasi hasil gagal: $name; file lama dipulihkan bila tersedia.")
+                // Biarkan catch melakukan pembersihan dan pemulihan secara
+                // terpusat, lalu memverifikasi isi backup setelah dipasang.
+                throw IllegalStateException("Verifikasi hasil gagal: $name; pemulihan backup akan dicoba.")
             }
             backup?.delete()
         } catch (e: Exception) {
