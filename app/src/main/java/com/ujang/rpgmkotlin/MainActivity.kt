@@ -1450,7 +1450,7 @@ class MainActivity : AppCompatActivity() {
                 val selected = candidates.filterIndexed { index, _ -> checks[index].isChecked }
                 val report = selected.joinToString("\n") { "${it.key} ||| ${it.value}" }
                 scope.launch {
-                    val saved = withContext(Dispatchers.IO) { simpanLaporan("teks_plugin.txt", report) }
+                    val saved = withContext(Dispatchers.IO) { val root = getProjectRoot(); root != null && writeTextFile(root, "teks_plugin.txt", report) && readTextFile("teks_plugin.txt") == report }
                     if (saved) {
                         log("[JS] Tinjauan selesai: ${selected.size}/${candidates.size} teks dipilih dari $pluginName. Hanya pilihan ini yang akan diterjemahkan.")
                         showTaskPopup("Ekstraksi plugin selesai", "${selected.size} teks dipilih dari ${candidates.size} kandidat. Periksa teks_plugin.txt sebelum menerjemahkan.")
@@ -1483,7 +1483,7 @@ class MainActivity : AppCompatActivity() {
                         ?: throw IllegalStateException("CNTL_TranslationOverride.js tidak ditemukan.")
                     if (plugin.length() > 4_000_000L) throw IllegalStateException("File plugin terlalu besar (maksimal 4 MB) untuk ekstraksi aman.")
                     val source = bacaFile(plugin) ?: throw IllegalStateException("Plugin tidak dapat dibaca.")
-                    val literal = Regex("""(["'])(.*?)(?<!\\)\\1""")
+                    val literal = Regex("""(["'])(.*?)(?<!\\)\1""")
                     val candidates = mutableListOf<PluginJsCandidate>()
                     var stringIndex = 0
                     source.lineSequence().forEach { line ->
